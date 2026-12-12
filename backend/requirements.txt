@@ -2,3 +2,4 @@ torch
 deepxde
 numpy
 matplotlib
+pytest

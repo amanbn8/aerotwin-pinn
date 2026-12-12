@@ -12,11 +12,11 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 
 ## How it works
 
-1. **Mathematical model** – transient heat conduction in the blade, written in dimensionless form. See [docs/01-mathematical-model.md](docs/01-mathematical-model.md).
-2. **SciML engine (PyTorch + DeepXDE)** – a network that maps a point and a time `(x, y, z, t)` to a temperature.
-3. **Physics-based loss** – automatic differentiation gives the derivatives of the network output, which are plugged into the heat equation and its boundary conditions.
-4. **Meshing (Python + NumPy)** – blade geometry turned into coordinate grids and collocation points.
-5. **Digital twin dashboard (React + Three.js)** – the predicted temperatures drawn as a heatmap on the 3D blade.
+1. **Mathematical model**: transient heat conduction in the blade, written in dimensionless form. See [docs/01-mathematical-model.md](docs/01-mathematical-model.md).
+2. **SciML engine (PyTorch + DeepXDE)**: a network that maps a point and a time `(x, y, z, t)` to a temperature.
+3. **Physics-based loss**: automatic differentiation gives the derivatives of the network output, which are plugged into the heat equation and its boundary conditions.
+4. **Meshing (Python + NumPy)**: blade geometry turned into coordinate grids and collocation points.
+5. **Digital twin dashboard (React + Three.js)**: the predicted temperatures drawn as a heatmap on the 3D blade.
 
 ## Plan
 
@@ -32,7 +32,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 
 - [x] Repository set up
 - [x] Mathematical model written down
-- [ ] Basic PyTorch network
+- [x] Basic PyTorch network (fits the 1D rod solution, physics loss not added yet)
 - [ ] React 3D scaffold
 - [ ] Physics loss and collocation points
 
@@ -51,6 +51,22 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
 ```
+
+## Running
+
+```bash
+cd backend
+python fit_rod.py     # trains the network on the 1D rod case and saves a plot
+pytest                # runs the tests
+```
+
+## Results so far
+
+Before adding any physics I checked that the network can actually represent the exact 1D rod solution, by training it directly on values from the formula. After 10000 steps the relative L2 error on a 100 x 100 grid is about 0.6% and the max error is about 0.02.
+
+![rod fit](docs/figures/rod_fit.png)
+
+This is only a normal data fit. The next step is to remove the exact values from the loss and make the network learn from the heat equation itself.
 
 ## Author
 

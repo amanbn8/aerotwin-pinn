@@ -1,135 +1,110 @@
-# Mathematical model
+# Maths notes
 
-Week 1 goal: write down exactly which equation the network has to obey, on which domain, with which boundary and initial conditions.
+My notes on the equation the network has to follow.
 
-## 1. What we are modelling
+## What I'm modelling
 
-The quantity of interest is the temperature inside the solid blade, $T(x, y, z, t)$, in kelvin.
+Temperature inside the blade, $T(x, y, z, t)$, in kelvin.
 
-Heat moves through the metal by conduction. The hot gas outside and the cooled root are not simulated directly in this first version; they enter the problem through the boundary conditions. Solving the gas flow itself (Navier–Stokes) is out of scope for Weeks 1–2.
+Heat moves through the metal by conduction. I'm not simulating the hot gas flow itself (that would need Navier-Stokes), the gas only comes in through the boundary conditions.
 
-## 2. Governing equation
-
-Energy conservation in a solid gives the heat equation:
+## Heat equation
 
 $$
 \rho c_p \frac{\partial T}{\partial t} = \nabla \cdot (k \nabla T) + q
 $$
 
-| Symbol | Meaning | Unit |
-|--------|---------|------|
-| $\rho$ | density | kg/m³ |
-| $c_p$ | specific heat capacity | J/(kg·K) |
-| $k$ | thermal conductivity | W/(m·K) |
-| $q$ | internal heat generation | W/m³ |
+- $\rho$ = density (kg/m3)
+- $c_p$ = specific heat (J/kg K)
+- $k$ = thermal conductivity (W/m K)
+- $q$ = heat generated inside the material (W/m3)
 
-Assumptions for the first version:
-
-- material properties are constant (no dependence on temperature),
-- no internal heat source, so $q = 0$.
-
-With these, the equation reduces to
+To keep it simple for now I'm assuming the material properties are constant and $q = 0$. Then it becomes
 
 $$
-\frac{\partial T}{\partial t} = \alpha \left( \frac{\partial^2 T}{\partial x^2} + \frac{\partial^2 T}{\partial y^2} + \frac{\partial^2 T}{\partial z^2} \right),
-\qquad \alpha = \frac{k}{\rho c_p}
+\frac{\partial T}{\partial t} = \alpha \nabla^2 T, \qquad \alpha = \frac{k}{\rho c_p}
 $$
 
-where $\alpha$ is the thermal diffusivity in m²/s. It says how quickly the material evens out a temperature difference.
+$\alpha$ is the thermal diffusivity (m2/s). Bigger $\alpha$ means heat spreads faster.
 
-## 3. Domain
+## Doing it in steps
 
-The work is staged so each step can be checked before the next one:
+Going straight to a 3D blade would be too hard to debug, so:
 
-1. **1D rod**, $x \in [0, L]$. Has an exact solution, used to validate the network.
-2. **2D plate**, a flat cross-section of the blade.
-3. **3D blade**, the real geometry loaded from a mesh.
+1. 1D rod. This has an exact solution so I can check the network against it.
+2. 2D plate
+3. 3D blade from a mesh
 
-Time runs over $t \in [0, t_{end}]$.
+## Boundary and initial conditions
 
-## 4. Boundary and initial conditions
+- Root of the blade: fixed temperature, $T = T_{root}$
+- Surfaces facing the hot gas: convection, $-k \dfrac{\partial T}{\partial n} = h (T - T_{gas})$. Here $n$ is the outward normal and $h$ is the heat transfer coefficient.
+- At $t = 0$: the whole blade is at $T_0$
 
-| Where | Type | Condition | Physical meaning |
-|-------|------|-----------|------------------|
-| Blade root | Dirichlet | $T = T_{root}$ | The root is held at a fixed temperature by cooling |
-| Surfaces in the gas stream | Robin (convective) | $-k \dfrac{\partial T}{\partial n} = h\,(T - T_{gas})$ | Hot gas heats the surface; the hotter the gas relative to the surface, the larger the heat flux |
-| Start, $t = 0$ | Initial | $T = T_0$ | The whole blade starts at a uniform temperature |
+## Scaling
 
-Here $n$ is the outward normal of the surface and $h$ is the convective heat transfer coefficient in W/(m²·K).
-
-## 5. Dimensionless form
-
-Raw values span very different scales (millimetres, hundreds of seconds, over a thousand kelvin). Networks with `tanh` activations train badly on such inputs, so everything is rescaled to order one:
+x is in centimetres, t is in hundreds of seconds and T goes above 1000 K. A network trains badly when the inputs are on such different scales, so I scale everything to be roughly between 0 and 1:
 
 $$
-\hat{x} = \frac{x}{L}, \qquad
-\hat{t} = \frac{\alpha t}{L^2}, \qquad
-\theta = \frac{T - T_0}{T_{gas} - T_0}
+\hat{x} = \frac{x}{L}, \qquad \hat{t} = \frac{\alpha t}{L^2}, \qquad \theta = \frac{T - T_0}{T_{gas} - T_0}
 $$
 
-$\hat{t}$ is the Fourier number. $\theta = 0$ means "still at the starting temperature" and $\theta = 1$ means "as hot as the gas".
+$\theta = 0$ means still at the starting temperature and $\theta = 1$ means as hot as the gas.
 
-Substituting, the heat equation loses all its constants:
+After scaling the constants drop out of the equation:
 
 $$
 \frac{\partial \theta}{\partial \hat{t}} = \hat{\nabla}^2 \theta
 $$
 
-and the conditions become
+The conditions become
 
-$$
-\theta = \theta_{root} \ \text{(root)}, \qquad
--\frac{\partial \theta}{\partial \hat{n}} = Bi\,(\theta - 1) \ \text{(gas side)}, \qquad
-\theta(\hat{\mathbf{x}}, 0) = 0
-$$
+- root: $\theta = \theta_{root}$
+- gas side: $-\dfrac{\partial \theta}{\partial \hat{n}} = Bi\,(\theta - 1)$, where $Bi = hL/k$ is the Biot number
+- start: $\theta = 0$
 
-with the Biot number $Bi = hL/k$, the ratio of convection at the surface to conduction inside the solid.
+## Values I'm using for now
 
-## 6. Starting parameter values
+Rough values for Inconel 718 (a nickel alloy used in turbines). Some are placeholders and I will fix them later.
 
-These are first assumptions to get the model running and will be revisited.
+| | value |
+|---|---|
+| $k$ | 11.4 W/m K |
+| $\rho$ | 8190 kg/m3 |
+| $c_p$ | 435 J/kg K |
+| $\alpha$ | 3.2e-6 m2/s |
+| $L$ | 0.05 m |
+| $h$ | 1000 W/m2 K (placeholder) |
+| $Bi$ | 4.4 |
+| $T_0$, $T_{root}$, $T_{gas}$ | 300, 600, 1400 K (placeholders) |
 
-| Parameter | Value | Note |
-|-----------|-------|------|
-| Material | Inconel 718 | Common nickel superalloy for turbine parts |
-| $k$ | 11.4 W/(m·K) | Approximate, room temperature |
-| $\rho$ | 8190 kg/m³ | Approximate |
-| $c_p$ | 435 J/(kg·K) | Approximate |
-| $\alpha$ | $3.2 \times 10^{-6}$ m²/s | From $k / (\rho c_p)$ |
-| $L$ | 0.05 m | Characteristic blade length |
-| $h$ | 1000 W/(m²·K) | Placeholder |
-| $Bi$ | 4.4 | From $hL/k$ |
-| $T_0$, $T_{root}$, $T_{gas}$ | 300 K, 600 K, 1400 K | Placeholders |
+$L^2/\alpha$ is about 780 s, so $\hat{t} = 1$ is around 13 minutes of real time.
 
-The characteristic time is $L^2/\alpha \approx 780$ s, so one unit of $\hat{t}$ is about 13 minutes of real time.
+## Loss function
 
-## 7. How this becomes a loss function
-
-The network $N_\phi$ takes $(\hat{x}, \hat{y}, \hat{z}, \hat{t})$ and returns $\theta$. Automatic differentiation gives its derivatives with respect to the inputs, so the PDE residual can be evaluated at any point:
+The network takes the scaled $(x, y, z, t)$ and gives $\theta$. With autograd I can get the derivatives of the output with respect to the inputs, so I can compute
 
 $$
 r = \frac{\partial \theta}{\partial \hat{t}} - \left( \frac{\partial^2 \theta}{\partial \hat{x}^2} + \frac{\partial^2 \theta}{\partial \hat{y}^2} + \frac{\partial^2 \theta}{\partial \hat{z}^2} \right)
 $$
 
-If the network obeyed the physics perfectly, $r$ would be zero everywhere. The total loss is a weighted sum of four mean-squared terms:
+at any point. If the network followed the physics exactly, $r$ would be 0 everywhere.
 
-$$
-\mathcal{L} = \lambda_{pde}\,\mathcal{L}_{pde} + \lambda_{bc}\,\mathcal{L}_{bc} + \lambda_{ic}\,\mathcal{L}_{ic} + \lambda_{data}\,\mathcal{L}_{data}
-$$
+The loss has four parts, each one a mean squared error with its own weight:
 
-- $\mathcal{L}_{pde}$: residual $r$ at random interior points (collocation points),
-- $\mathcal{L}_{bc}$: mismatch on the boundaries,
-- $\mathcal{L}_{ic}$: mismatch at $\hat{t} = 0$,
-- $\mathcal{L}_{data}$: mismatch against the few available sensor readings.
+- PDE: $r$ at random points inside the domain (collocation points)
+- BC: error on the boundaries
+- IC: error at $\hat{t} = 0$
+- data: error against sensor readings, if there are any
 
-Only the last term needs measured data. The first three come from physics alone, which is why a PINN can work with a tiny dataset.
+Only the data part needs measurements. That is the whole point of a PINN, it can work with very little data because the physics does most of the work.
 
-## 8. Validation case
+## Test case
 
-Before moving to the blade, the network is checked on a problem with a known answer. For a 1D rod with both ends held at $\theta = 0$ and an initial profile $\theta(\hat{x}, 0) = \sin(\pi \hat{x})$, the exact solution is
+1D rod with both ends kept at $\theta = 0$, starting from $\theta = \sin(\pi \hat{x})$. The exact solution is
 
 $$
 \theta(\hat{x}, \hat{t}) = e^{-\pi^2 \hat{t}} \sin(\pi \hat{x})
 $$
 
-The PINN prediction will be compared against this and the error reported.
+I use this to check the network, see `backend/rod_exact.py`.
