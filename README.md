@@ -33,7 +33,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Repository set up
 - [x] Mathematical model written down
 - [x] Basic PyTorch network (fits the 1D rod solution, physics loss not added yet)
-- [ ] React 3D scaffold
+- [x] React app with a 3D view of the blade mesh (no temperatures on it yet)
 - [ ] Physics loss and collocation points
 
 ## Repository layout
@@ -41,7 +41,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 ```
 docs/       Notes on the maths and design decisions
 backend/    PINN model, physics loss, meshing (Python)
-frontend/   Digital twin dashboard (React + Three.js), added in Week 1
+frontend/   Digital twin dashboard (React + Three.js)
 ```
 
 ## Setup
@@ -60,6 +60,14 @@ python fit_rod.py     # trains the network on the 1D rod case and saves a plot
 pytest                # runs the tests
 ```
 
+For the 3D viewer (needs Node.js):
+
+```bash
+cd frontend
+npm install
+npm run dev           # then open http://localhost:5173
+```
+
 ## Results so far
 
 Before adding any physics I checked that the network can actually represent the exact 1D rod solution, by training it directly on values from the formula. After 10000 steps the relative L2 error on a 100 x 100 grid is about 0.6% and the max error is about 0.02.
@@ -67,6 +75,14 @@ Before adding any physics I checked that the network can actually represent the 
 ![rod fit](docs/figures/rod_fit.png)
 
 This is only a normal data fit. The next step is to remove the exact values from the loss and make the network learn from the heat equation itself.
+
+### 3D blade viewer
+
+The frontend builds the blade shape in code instead of loading a model file. It takes a NACA aerofoil outline, stacks 31 copies of it along the height, and makes each one a bit smaller and more twisted than the one below. That gives a mesh of about 2600 points and 5000 triangles. You can rotate and zoom it and switch to wireframe to see the mesh.
+
+![blade viewer](docs/figures/blade_viewer.jpg)
+
+The blade is plain grey for now. In week 2 each mesh point will get a colour from the temperature the network predicts there.
 
 ## Author
 
