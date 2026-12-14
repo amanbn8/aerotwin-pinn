@@ -108,3 +108,22 @@ $$
 $$
 
 I use this to check the network, see `backend/rod_exact.py`.
+
+## Checking the residual
+
+`backend/physics.py` computes $r$ for the rod with autograd. I ran it on a 100 x 100 grid for three things (`backend/check_residual.py`):
+
+| | mean abs(r) | max abs(r) |
+|---|---|---|
+| exact formula | 0.0000002 | 0.000002 |
+| untrained network | 0.02 | 0.04 |
+| network fitted to the exact values | 0.30 | 4.35 |
+
+What I learned from this:
+
+- The exact formula gives basically 0, so the residual code is right.
+- The fitted network matches the values to 0.6% but its residual is not small at all. The two terms in $r$ are each about $\pi^2 \approx 10$ in size, so a max of 4 is a big miss. Being close in value does not mean the derivatives are close. It is worst in the corners at $t = 0$, near the two ends of the rod.
+- The untrained network has a smaller residual than the fitted one. That looked wrong at first, but an untrained network is nearly flat, and a flat function does satisfy the heat equation. It is just the wrong solution. So the PDE part of the loss is not enough on its own, the boundary and initial condition parts are what pick out the right answer.
+- The last bias of the network never gets a gradient from $r$, because a constant disappears when you differentiate. Another reason the other loss parts are needed.
+
+![rod residual](figures/rod_residual.png)

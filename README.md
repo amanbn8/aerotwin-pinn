@@ -34,6 +34,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Mathematical model written down
 - [x] Basic PyTorch network (fits the 1D rod solution, physics loss not added yet)
 - [x] React app with a 3D view of the blade mesh (no temperatures on it yet)
+- [x] Heat equation residual with autograd, checked against the exact solution
 - [ ] Physics loss and collocation points
 
 ## Repository layout
@@ -57,6 +58,7 @@ pip install -r backend/requirements.txt
 ```bash
 cd backend
 python fit_rod.py     # trains the network on the 1D rod case and saves a plot
+python check_residual.py   # measures how well the network follows the heat equation
 pytest                # runs the tests
 ```
 
@@ -75,6 +77,14 @@ Before adding any physics I checked that the network can actually represent the 
 ![rod fit](docs/figures/rod_fit.png)
 
 This is only a normal data fit. The next step is to remove the exact values from the loss and make the network learn from the heat equation itself.
+
+### Does the fitted network follow the heat equation?
+
+Not really. With autograd I compute the residual r = d(theta)/dt - d2(theta)/dx2, which should be 0 everywhere. For the exact formula it is about 0.000002, so the code is right. For the fitted network the mean is 0.30 and the max is 4.35, even though its values are within 0.6%. So matching the values is not the same as obeying the physics, and that gap is what the physics loss is for.
+
+![rod residual](docs/figures/rod_residual.png)
+
+More on this in the [maths notes](docs/01-mathematical-model.md#checking-the-residual).
 
 ### 3D blade viewer
 
