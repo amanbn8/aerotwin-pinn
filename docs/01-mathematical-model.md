@@ -127,3 +127,34 @@ What I learned from this:
 - The last bias of the network never gets a gradient from $r$, because a constant disappears when you differentiate. Another reason the other loss parts are needed.
 
 ![rod residual](figures/rod_residual.png)
+
+## Training on the physics only (first PINN)
+
+`backend/train_pinn.py` trains the same network on the rod without using the exact answer at all. The loss is three mean squared terms added together:
+
+$$L = L_{pde} + L_{bc} + L_{ic}$$
+
+- $L_{pde}$: the residual $r$ at 2000 random points inside the rod. These are the collocation points.
+- $L_{bc}$: $\theta$ at 200 random times on the two ends, which should be 0.
+- $L_{ic}$: $\theta - \sin(\pi x)$ at 200 points along the rod at $t = 0$.
+
+After 10000 Adam steps, compared with the exact formula on a 100 x 100 grid:
+
+| | relative L2 error | max error | mean abs(r) | max abs(r) |
+|---|---|---|---|---|
+| network fitted to exact values | 0.6% | 0.02 | 0.30 | 4.35 |
+| PINN (no exact values) | 0.33% | 0.0045 | 0.005 | 0.07 |
+
+The residual for the PINN is measured on 5000 new random points, not the ones it trained on.
+
+What I learned from this:
+
+- The PINN never saw a single exact temperature inside the rod and still ends up closer to the exact answer than the network that was trained on 2000 of them. The equation plus the ends plus the start is enough to pin down the whole solution.
+- Its residual is about 60 times smaller than the fitted network's, so it is not only close in value, it also follows the equation.
+- All three parts are needed. If I leave out the bc and ic parts the network can just go flat (see the untrained network above).
+- The loss curve has spikes all the way through. The pde part jumps up for a few steps and comes back down. I think the learning rate is a bit high for the later part of training, something to try next is lowering it after a few thousand steps.
+- The three parts are just added with equal weight. That worked here but the pde part stays at least 10 times bigger than the other two, so weights might matter for the blade.
+
+![pinn on the rod](figures/rod_pinn.png)
+
+![pinn loss](figures/rod_pinn_loss.png)

@@ -35,7 +35,9 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Basic PyTorch network (fits the 1D rod solution, physics loss not added yet)
 - [x] React app with a 3D view of the blade mesh (no temperatures on it yet)
 - [x] Heat equation residual with autograd, checked against the exact solution
-- [ ] Physics loss and collocation points
+- [x] Physics loss (PDE + boundary + initial condition), PINN trained on the 1D rod with no exact values
+- [ ] Collocation point generator for the blade
+- [ ] Temperature heatmap on the blade
 
 ## Repository layout
 
@@ -59,6 +61,7 @@ pip install -r backend/requirements.txt
 cd backend
 python fit_rod.py     # trains the network on the 1D rod case and saves a plot
 python check_residual.py   # measures how well the network follows the heat equation
+python train_pinn.py  # trains on the physics only (no exact values) and saves plots
 pytest                # runs the tests
 ```
 
@@ -76,7 +79,7 @@ Before adding any physics I checked that the network can actually represent the 
 
 ![rod fit](docs/figures/rod_fit.png)
 
-This is only a normal data fit. The next step is to remove the exact values from the loss and make the network learn from the heat equation itself.
+This is only a normal data fit, there is no physics in it.
 
 ### Does the fitted network follow the heat equation?
 
@@ -85,6 +88,21 @@ Not really. With autograd I compute the residual r = d(theta)/dt - d2(theta)/dx2
 ![rod residual](docs/figures/rod_residual.png)
 
 More on this in the [maths notes](docs/01-mathematical-model.md#checking-the-residual).
+
+### Training on the physics only
+
+`train_pinn.py` removes the exact values from the loss. The network only gets three things: the heat equation residual at 2000 random points inside the rod, the fact that both ends stay at 0, and the starting profile sin(pi x).
+
+| | relative L2 error | max error | max residual |
+|---|---|---|---|
+| fitted to exact values | 0.6% | 0.02 | 4.35 |
+| PINN, no exact values | 0.33% | 0.0045 | 0.07 |
+
+So without seeing any exact temperature inside the rod it gets closer to the exact answer than the data fit did, and it follows the heat equation about 60 times better.
+
+![pinn on the rod](docs/figures/rod_pinn.png)
+
+The loss curve is spiky and the three loss parts are just added with equal weight, both are things to look at before moving to the blade. Details in the [maths notes](docs/01-mathematical-model.md#training-on-the-physics-only-first-pinn).
 
 ### 3D blade viewer
 
