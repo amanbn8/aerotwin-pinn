@@ -35,3 +35,21 @@ def test_pinn_learns_the_rod_without_exact_values():
     # and the answer should be close to the exact formula it never saw
     max_err, rel_l2 = grid_error(net)
     assert rel_l2 < 0.05
+
+
+def test_learning_rate_drop_only_changes_later_steps():
+    net_a, hist_a = train(steps=300, print_every=0)
+    net_b, hist_b = train(steps=300, print_every=0, drop_at=100)
+    # same start and same learning rate up to the drop, so the same losses
+    assert hist_a[:100] == hist_b[:100]
+    # after the drop the two runs should not be the same any more
+    assert hist_a[-1] != hist_b[-1]
+
+
+def test_spikiness_of_a_flat_curve_is_one():
+    from compare_lr import spikiness
+    flat = torch.ones(3000)
+    assert spikiness(flat) == 1
+    spiky = torch.ones(3000)
+    spiky[-10] = 50
+    assert spikiness(spiky) == 50

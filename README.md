@@ -36,6 +36,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] React app with a 3D view of the blade mesh (no temperatures on it yet)
 - [x] Heat equation residual with autograd, checked against the exact solution
 - [x] Physics loss (PDE + boundary + initial condition), PINN trained on the 1D rod with no exact values
+- [x] Learning rate study for the spikes in the PINN loss curve
 - [ ] Collocation point generator for the blade
 - [ ] Temperature heatmap on the blade
 
@@ -62,6 +63,7 @@ cd backend
 python fit_rod.py     # trains the network on the 1D rod case and saves a plot
 python check_residual.py   # measures how well the network follows the heat equation
 python train_pinn.py  # trains on the physics only (no exact values) and saves plots
+python compare_lr.py  # compares a constant learning rate with cutting it during training
 pytest                # runs the tests
 ```
 
@@ -102,7 +104,13 @@ So without seeing any exact temperature inside the rod it gets closer to the exa
 
 ![pinn on the rod](docs/figures/rod_pinn.png)
 
-The loss curve is spiky and the three loss parts are just added with equal weight, both are things to look at before moving to the blade. Details in the [maths notes](docs/01-mathematical-model.md#training-on-the-physics-only-first-pinn).
+The three loss parts are just added with equal weight, which is something to look at before moving to the blade. Details in the [maths notes](docs/01-mathematical-model.md#training-on-the-physics-only-first-pinn).
+
+### Spikes in the loss curve
+
+The loss curve of the PINN has spikes all through training. `compare_lr.py` checks if a lower learning rate fixes that. Cutting the rate from 1e-3 to 1e-4 does remove the spikes, but cutting it half way makes the result worse (0.46% error instead of 0.33%) because the network learns too slowly after that. Cutting it only for the last tenth of training gives a smooth end and the lowest loss, with about the same error (0.36%).
+
+![learning rate comparison](docs/figures/rod_pinn_lr.png)
 
 ### 3D blade viewer
 

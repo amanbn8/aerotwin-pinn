@@ -158,3 +158,23 @@ What I learned from this:
 ![pinn on the rod](figures/rod_pinn.png)
 
 ![pinn loss](figures/rod_pinn_loss.png)
+
+## The spikes in the loss curve
+
+I guessed the spikes come from the learning rate being too high late in training. `backend/compare_lr.py` tests that by training three times from the same start. "Spikes" is the biggest loss in the last 1000 steps divided by the median, so 1 means smooth.
+
+| learning rate | final loss | spikes | relative L2 error | max error |
+|---|---|---|---|---|
+| 1e-3 all the way | 0.000056 | 108 | 0.33% | 0.0045 |
+| cut to 1e-4 at step 5000 | 0.000065 | 1.4 | 0.46% | 0.0056 |
+| cut to 1e-4 at step 9000 | 0.000046 | 1.0 | 0.36% | 0.0047 |
+
+What I learned from this:
+
+- The guess was right about the spikes. As soon as the learning rate is cut they stop.
+- It did not make the answer better though. Cutting half way gives a smooth curve but a worse result, because with steps 10 times smaller the network also learns 10 times slower and runs out of steps.
+- Cutting only for the last tenth gives the lowest loss and a smooth end, with about the same error as before. So the high rate is doing useful work for most of the run, and the spikes look bad but the loss comes back down every time.
+- With the constant rate the result depends on where training happens to stop. If it stops on a spike the loss is about 100 times higher than one step earlier. Cutting the rate near the end removes that luck, so that is what I will do for the blade.
+- A lower loss does not always mean a lower error. The run cut at 9000 has the lowest loss but not the lowest error. The loss is only measured at the training points, the error is against the exact answer everywhere.
+
+![learning rate comparison](figures/rod_pinn_lr.png)
