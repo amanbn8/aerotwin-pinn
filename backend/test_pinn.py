@@ -53,3 +53,23 @@ def test_spikiness_of_a_flat_curve_is_one():
     spiky = torch.ones(3000)
     spiky[-10] = 50
     assert spikiness(spiky) == 50
+
+
+def test_equal_weights_is_the_same_as_before():
+    net_a, hist_a = train(steps=50, print_every=0)
+    net_b, hist_b = train(steps=50, print_every=0, weights=(1, 1, 1))
+    assert hist_a == hist_b
+
+
+def test_bigger_bc_and_ic_weight_pushes_those_parts_down():
+    net_a, hist_a = train(steps=500, print_every=0)
+    net_b, hist_b = train(steps=500, print_every=0, weights=(1, 100, 100))
+    # history is stored without the weights, so the two runs can be compared
+    assert hist_b[-1][1] < hist_a[-1][1]
+    assert hist_b[-1][2] < hist_a[-1][2]
+
+
+def test_average_of_results():
+    from compare_weights import average
+    avg = average([{"a": 1.0, "b": 10.0}, {"a": 3.0, "b": 20.0}])
+    assert avg == {"a": 2.0, "b": 15.0}

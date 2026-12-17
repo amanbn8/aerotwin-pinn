@@ -37,6 +37,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Heat equation residual with autograd, checked against the exact solution
 - [x] Physics loss (PDE + boundary + initial condition), PINN trained on the 1D rod with no exact values
 - [x] Learning rate study for the spikes in the PINN loss curve
+- [x] Loss weights study (how much the pde, boundary and initial parts should count)
 - [ ] Collocation point generator for the blade
 - [ ] Temperature heatmap on the blade
 
@@ -64,6 +65,7 @@ python fit_rod.py     # trains the network on the 1D rod case and saves a plot
 python check_residual.py   # measures how well the network follows the heat equation
 python train_pinn.py  # trains on the physics only (no exact values) and saves plots
 python compare_lr.py  # compares a constant learning rate with cutting it during training
+python compare_weights.py  # compares different weights on the three loss parts (about 10 minutes)
 pytest                # runs the tests
 ```
 
@@ -104,13 +106,28 @@ So without seeing any exact temperature inside the rod it gets closer to the exa
 
 ![pinn on the rod](docs/figures/rod_pinn.png)
 
-The three loss parts are just added with equal weight, which is something to look at before moving to the blade. Details in the [maths notes](docs/01-mathematical-model.md#training-on-the-physics-only-first-pinn).
+The three loss parts are just added with equal weight here, the weights are looked at further down. Details in the [maths notes](docs/01-mathematical-model.md#training-on-the-physics-only-first-pinn).
 
 ### Spikes in the loss curve
 
 The loss curve of the PINN has spikes all through training. `compare_lr.py` checks if a lower learning rate fixes that. Cutting the rate from 1e-3 to 1e-4 does remove the spikes, but cutting it half way makes the result worse (0.46% error instead of 0.33%) because the network learns too slowly after that. Cutting it only for the last tenth of training gives a smooth end and the lowest loss, with about the same error (0.36%).
 
 ![learning rate comparison](docs/figures/rod_pinn_lr.png)
+
+### Weights on the loss parts
+
+`compare_weights.py` trains with different weights on the pde, boundary and initial condition parts, 3 seeds each.
+
+| weights (pde / bc / ic) | relative L2 error | max error | mean residual |
+|---|---|---|---|
+| 1 / 1 / 1 | 0.28% | 0.0043 | 0.0045 |
+| 1 / 10 / 10 | 0.22% | 0.0025 | 0.0067 |
+| 1 / 100 / 100 | 0.25% | 0.0024 | 0.022 |
+| 10 / 1 / 1 | 2.07% | 0.023 | 0.0048 |
+
+More weight on the pde part makes the error about 7 times worse, because the equation alone does not fix the ends and the start. More weight on the boundary and initial parts cuts the max error by about 40%, but going past 10 times only makes the network follow the equation less well. The gap between seeds is about as big as the gap between the first three rows, so they are close to each other.
+
+![loss weights](docs/figures/rod_pinn_weights.png)
 
 ### 3D blade viewer
 

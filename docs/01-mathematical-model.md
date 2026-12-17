@@ -178,3 +178,39 @@ What I learned from this:
 - A lower loss does not always mean a lower error. The run cut at 9000 has the lowest loss but not the lowest error. The loss is only measured at the training points, the error is against the exact answer everywhere.
 
 ![learning rate comparison](figures/rod_pinn_lr.png)
+
+## Weights on the three loss parts
+
+With equal weights the pde part ends up about 15 times bigger than the bc part, so I wanted to know if the parts should be weighted:
+
+$$L = w_{pde} L_{pde} + w_{bc} L_{bc} + w_{ic} L_{ic}$$
+
+`backend/compare_weights.py` trains with four settings. Each one is run with 3 different seeds and averaged, because one run on its own moves around too much to compare. All runs cut the learning rate at step 9000. The loss parts in the table are without the weight, so they can be compared.
+
+| weights (pde / bc / ic) | relative L2 error | max error | mean abs(r) | pde part | bc part | ic part |
+|---|---|---|---|---|---|---|
+| 1 / 1 / 1 | 0.28% | 0.0043 | 0.0045 | 0.000040 | 0.0000026 | 0.0000013 |
+| 1 / 10 / 10 | 0.22% | 0.0025 | 0.0067 | 0.000087 | 0.0000015 | 0.0000004 |
+| 1 / 100 / 100 | 0.25% | 0.0024 | 0.022 | 0.00092 | 0.0000013 | 0.0000005 |
+| 10 / 1 / 1 | 2.07% | 0.023 | 0.0048 | 0.000045 | 0.000094 | 0.00012 |
+
+Relative L2 error for each seed:
+
+| weights | seed 0 | seed 1 | seed 2 |
+|---|---|---|---|
+| 1 / 1 / 1 | 0.36% | 0.29% | 0.19% |
+| 1 / 10 / 10 | 0.16% | 0.37% | 0.13% |
+| 1 / 100 / 100 | 0.16% | 0.31% | 0.28% |
+| 10 / 1 / 1 | 2.80% | 2.15% | 1.26% |
+
+What I learned from this:
+
+- Putting more weight on the pde part is clearly the wrong way. The error is about 7 times worse on every seed. The residual stays just as small, so the network still follows the heat equation, but it follows it with the wrong ends and the wrong start. This is the same thing as the flat network earlier: the equation has many solutions and the bc and ic parts are what choose the right one.
+- More weight on bc and ic (10 times) makes the average error a bit lower, but the seeds overlap (0.13% to 0.37% against 0.19% to 0.36%), so I can not say it is really better. The max error drops by about 40% on average, which is a bigger change, though I only have the average for that and not each seed.
+- Going to 100 times does not help more. The bc and ic parts hardly go lower than with 10, but compared with equal weights the pde part gets about 20 times bigger and the residual about 5 times bigger. So the network is paying for it by following the equation less well.
+- It is a trade. The weights do not make the network better at everything, they move the effort from one part to another.
+- Only the ratio between the weights matters much. 10 / 1 / 1 is the same ratio as 1 / 0.1 / 0.1, just with the whole loss 10 times bigger, and Adam mostly ignores the overall size.
+- The seed changes the error by about as much as the weights do (between 1 / 1 / 1 and 1 / 100 / 100). So from now on I compare settings over a few seeds and not from a single run.
+- For the blade I will start with 1 / 10 / 10 and check again, because the blade has more boundary surface and the right ratio may be different.
+
+![loss weights](figures/rod_pinn_weights.png)

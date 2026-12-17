@@ -44,8 +44,10 @@ def pinn_loss(net, points):
     return pde, bc, ic
 
 
-def train(steps=10000, lr=1e-3, seed=0, print_every=1000, drop_at=None):
+def train(steps=10000, lr=1e-3, seed=0, print_every=1000, drop_at=None, weights=(1.0, 1.0, 1.0)):
     # drop_at: step where the learning rate is cut to a tenth (None = never)
+    # weights: how much the pde, bc and ic parts count in the total loss
+    w_pde, w_bc, w_ic = weights
     torch.manual_seed(seed)
     net = HeatNet()
     opt = torch.optim.Adam(net.parameters(), lr=lr)
@@ -58,9 +60,10 @@ def train(steps=10000, lr=1e-3, seed=0, print_every=1000, drop_at=None):
                 group["lr"] = lr / 10
         opt.zero_grad()
         pde, bc, ic = pinn_loss(net, points)
-        loss = pde + bc + ic
+        loss = w_pde * pde + w_bc * bc + w_ic * ic
         loss.backward()
         opt.step()
+        # history keeps the parts without the weights so runs can be compared
         history.append([pde.item(), bc.item(), ic.item()])
         if print_every and step % print_every == 0:
             print("step", step, "pde", pde.item(), "bc", bc.item(), "ic", ic.item())
