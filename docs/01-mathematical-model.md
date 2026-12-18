@@ -214,3 +214,37 @@ What I learned from this:
 - For the blade I will start with 1 / 10 / 10 and check again, because the blade has more boundary surface and the right ratio may be different.
 
 ![loss weights](figures/rod_pinn_weights.png)
+
+## Collocation points for the blade
+
+On the rod the collocation points were just random numbers between 0 and 1. For the blade I need random points inside a twisted, tapered aerofoil. `backend/blade_points.py` does this.
+
+The shape is the same one the 3D viewer draws, with the same numbers: a NACA section, 2.2 root chords high, the tip chord 0.65 of the root chord and turned by 28 degrees. Lengths are in root chords, so the root chord is the $L$ from the scaling section.
+
+**Is a point inside?** For a point $(x, y, z)$:
+
+1. The height gives the fraction $f = y / 2.2$. Outside 0 to 1 means below the root or above the tip.
+2. At that height I know the chord and the twist angle, so I undo them: turn the point back by the twist angle and divide by the chord. Now it is in the coordinates of the basic section, $u$ along the chord and $v$ across it.
+3. The point is inside if $u$ is between 0 and 1 and $v$ is between the bottom and top surface at that $u$ (camber line minus and plus the thickness).
+
+**Getting random points.** I put a box round the blade, throw uniform random points into the box and keep the ones that are inside. It wastes about three quarters of the points but it is simple, and the points that are kept are spread evenly through the volume without me having to think about the taper.
+
+Checks:
+
+| | from the points | expected |
+|---|---|---|
+| volume of the blade | 0.164 | 0.1656 (formula) |
+| share of points in the bottom half | 60.7% | 60.4% (formula) |
+| share of box points kept | 23.8% | |
+
+The volume from the points is the box volume times the share of points kept. The formula is the section area (the thickness formula integrated along the chord) times the height times the average of chord squared. They agree to about 1%, which tells me the inside test is right and not just roughly the right shape.
+
+What I learned from this:
+
+- Checking if a point is inside a twisted shape is easy if I go backwards: undo the twist and the taper first, then it is just a 2D check on one fixed section.
+- More points land near the root (60% in the bottom half) because the sections there are bigger. That is what I want. If I had picked the height evenly and then a point in the section, the tip would get as many points as the root in a much smaller volume.
+- The thickness formula has a square root, so $u$ has to be clipped to 0..1 before using it. Without that, points in front of the blade give NaN and a warning.
+- The root face has its own points (red in the picture), because that is where the temperature is fixed.
+- Not done yet: points on the curved surface facing the gas. Those need the outward normal direction as well, because the condition there is about the heat flow through the surface.
+
+![blade points](figures/blade_points.png)

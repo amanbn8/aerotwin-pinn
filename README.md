@@ -38,7 +38,8 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Physics loss (PDE + boundary + initial condition), PINN trained on the 1D rod with no exact values
 - [x] Learning rate study for the spikes in the PINN loss curve
 - [x] Loss weights study (how much the pde, boundary and initial parts should count)
-- [ ] Collocation point generator for the blade
+- [x] Collocation point generator for the blade (inside points and root face)
+- [ ] Surface points with normals for the gas side
 - [ ] Temperature heatmap on the blade
 
 ## Repository layout
@@ -66,6 +67,7 @@ python check_residual.py   # measures how well the network follows the heat equa
 python train_pinn.py  # trains on the physics only (no exact values) and saves plots
 python compare_lr.py  # compares a constant learning rate with cutting it during training
 python compare_weights.py  # compares different weights on the three loss parts (about 10 minutes)
+python blade_points.py  # makes random points inside the blade and saves a plot
 pytest                # runs the tests
 ```
 
@@ -128,6 +130,14 @@ The loss curve of the PINN has spikes all through training. `compare_lr.py` chec
 More weight on the pde part makes the error about 7 times worse, because the equation alone does not fix the ends and the start. More weight on the boundary and initial parts cuts the max error by about 40%, but going past 10 times only makes the network follow the equation less well. The gap between seeds is about as big as the gap between the first three rows, so they are close to each other.
 
 ![loss weights](docs/figures/rod_pinn_weights.png)
+
+### Collocation points for the blade
+
+`blade_points.py` makes the random points where the heat equation will be checked on the blade. It uses the same shape as the 3D viewer. To test if a point is inside, it undoes the twist and the taper at that height and then checks the point against the basic aerofoil section. Random points are thrown into a box round the blade and the ones inside are kept (about 24%).
+
+As a check, the volume worked out from the share of points kept is 0.164, and the formula gives 0.1656.
+
+![blade points](docs/figures/blade_points.png)
 
 ### 3D blade viewer
 
