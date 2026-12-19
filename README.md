@@ -39,7 +39,8 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Learning rate study for the spikes in the PINN loss curve
 - [x] Loss weights study (how much the pde, boundary and initial parts should count)
 - [x] Collocation point generator for the blade (inside points and root face)
-- [ ] Surface points with normals for the gas side
+- [x] Surface points with outward normals for the gas side
+- [ ] Heat equation and boundary conditions in 3D on the blade
 - [ ] Temperature heatmap on the blade
 
 ## Repository layout
@@ -68,6 +69,7 @@ python train_pinn.py  # trains on the physics only (no exact values) and saves p
 python compare_lr.py  # compares a constant learning rate with cutting it during training
 python compare_weights.py  # compares different weights on the three loss parts (about 10 minutes)
 python blade_points.py  # makes random points inside the blade and saves a plot
+python blade_surface.py  # makes points on the blade surface with outward normals
 pytest                # runs the tests
 ```
 
@@ -138,6 +140,14 @@ More weight on the pde part makes the error about 7 times worse, because the equ
 As a check, the volume worked out from the share of points kept is 0.164, and the formula gives 0.1656.
 
 ![blade points](docs/figures/blade_points.png)
+
+### Surface points and normals
+
+The gas heats the blade through its surface, and that condition needs the direction pointing straight out of the surface at every point. `blade_surface.py` makes random points on the curved sides and the tip, each with its outward normal. The normal comes from the cross product of two small moves along the surface.
+
+To check the normals I used the divergence theorem: adding up (position . normal) over the closed surface should give 3 times the volume. From the points it gives a volume of 0.1644 and the formula gives 0.1656.
+
+![blade surface](docs/figures/blade_surface.png)
 
 ### 3D blade viewer
 

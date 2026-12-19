@@ -111,9 +111,8 @@ def inside_points(n, seed=0):
     return np.concatenate(kept)[:n], n_kept / n_tried
 
 
-def root_points(n, seed=0):
-    # n random points on the flat root face (y = 0), where the blade is
-    # held at a fixed temperature
+def face_points(n, f, seed=0):
+    # n random points on the flat cut through the blade at height f
     rng = np.random.default_rng(seed)
     u_out, v_out = section_outline()
     kept = []
@@ -121,11 +120,16 @@ def root_points(n, seed=0):
     while n_kept < n:
         u = rng.random(4 * n)
         v = v_out.min() + (v_out.max() - v_out.min()) * rng.random(4 * n)
-        pts = to_blade(u, v, 0.0)
+        pts = to_blade(u, v, f)
         good = pts[is_inside(pts)]
         kept.append(good)
         n_kept += len(good)
     return np.concatenate(kept)[:n]
+
+
+def root_points(n, seed=0):
+    # the root face (y = 0), where the blade is held at a fixed temperature
+    return face_points(n, 0.0, seed)
 
 
 def add_times(points, t_end, seed=0):
@@ -135,12 +139,16 @@ def add_times(points, t_end, seed=0):
     return np.concatenate([points, t], axis=1)
 
 
+def section_area():
+    # area of the section with chord 1: the thickness formula integrated
+    # from 0 to 1, times 2 for both sides
+    return 2 * 5 * THICKNESS * (0.2969 * 2 / 3 - 0.126 / 2 - 0.3516 / 3 + 0.2843 / 4 - 0.1036 / 5)
+
+
 def exact_volume():
-    # section area with chord 1 is the thickness formula integrated from 0 to 1,
-    # times 2 for both sides. The area at height f is that times chord squared.
-    area = 2 * 5 * THICKNESS * (0.2969 * 2 / 3 - 0.126 / 2 - 0.3516 / 3 + 0.2843 / 4 - 0.1036 / 5)
+    # the area at height f is the section area times chord squared
     chord_part = (1 - TIP_CHORD ** 3) / (3 * (1 - TIP_CHORD))
-    return area * SPAN * chord_part
+    return section_area() * SPAN * chord_part
 
 
 if __name__ == "__main__":

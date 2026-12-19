@@ -248,3 +248,36 @@ What I learned from this:
 - Not done yet: points on the curved surface facing the gas. Those need the outward normal direction as well, because the condition there is about the heat flow through the surface.
 
 ![blade points](figures/blade_points.png)
+
+## Surface points and normals
+
+The gas side condition is $-\dfrac{\partial \theta}{\partial \hat{n}} = Bi\,(\theta - 1)$. The left side is the slope of the temperature in the direction pointing straight out of the surface. So for the blade I need points on the skin and, at each one, the outward normal. `backend/blade_surface.py` makes them.
+
+A point on the skin is given by two numbers: an angle $a$ that goes once round the section (front edge, along the top to the back edge, then back along the bottom) and the height fraction $f$.
+
+**The normal.** I move the point a tiny step in $a$ and a tiny step in $f$. Those two moves lie in the surface, and the normal is at right angles to both, which is what the cross product gives. Then I divide by its length so the normal has length 1.
+
+**Spreading the points evenly.** The length of that cross product before dividing is how much surface a small step in $a$ and $f$ covers at that place. It is bigger near the root than near the tip. If I picked $a$ and $f$ evenly the tip would get too many points for its size, so a point is kept with a chance that goes with its patch size (same idea as the box for the inside points).
+
+The flat tip face also faces the gas. Its points are made like the root points and the normal is straight up.
+
+Checks:
+
+| | from the points | expected |
+|---|---|---|
+| length of the normals | 1.0 | 1 |
+| volume of the blade from the surface points | 0.1644 | 0.1656 (formula) |
+| share of side points in the bottom half | 56% | more than half |
+| area of the curved sides | 3.82 | about 3.81 (outline length 2.10 x average chord 0.825 x height 2.2) |
+
+The volume check uses the divergence theorem: adding up (position $\cdot$ outward normal) over the whole closed surface gives 3 times the volume. It only works out if the normals point outwards, have the right direction and the points are spread evenly, so it tests all of that in one number. It agrees with the formula to under 1%. If the normals pointed inwards the answer would be negative.
+
+What I learned from this:
+
+- The order of the two moves in the cross product decides if the normal points in or out. I checked which way round is right by stepping a little along the normal and testing that the point is then outside the blade.
+- The side normals are not flat. They tilt slightly upwards (0.017 on average) because the blade gets narrower towards the tip, so the sides lean in.
+- The NACA formula does not quite close at the back edge, there is a step of 0.003 chords between the top and bottom side. The tiny steps for the normal must not jump across it, so I keep the points a little away from it.
+- Using the angle $a$ in place of the chord position keeps the round front edge smooth. With the chord position the thickness has a square root that goes vertical at the front.
+- Next is the heat equation residual in 3D and the gas side condition using these normals.
+
+![blade surface](figures/blade_surface.png)
