@@ -40,7 +40,8 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Loss weights study (how much the pde, boundary and initial parts should count)
 - [x] Collocation point generator for the blade (inside points and root face)
 - [x] Surface points with outward normals for the gas side
-- [ ] Heat equation and boundary conditions in 3D on the blade
+- [x] Heat equation and boundary conditions in 3D on the blade (checked, not trained yet)
+- [ ] PINN trained on the blade
 - [ ] Temperature heatmap on the blade
 
 ## Repository layout
@@ -70,6 +71,7 @@ python compare_lr.py  # compares a constant learning rate with cutting it during
 python compare_weights.py  # compares different weights on the three loss parts (about 10 minutes)
 python blade_points.py  # makes random points inside the blade and saves a plot
 python blade_surface.py  # makes points on the blade surface with outward normals
+python check_blade_physics.py  # checks the 3D heat equation and blade conditions on known cases
 pytest                # runs the tests
 ```
 
@@ -148,6 +150,19 @@ The gas heats the blade through its surface, and that condition needs the direct
 To check the normals I used the divergence theorem: adding up (position . normal) over the closed surface should give 3 times the volume. From the points it gives a volume of 0.1644 and the formula gives 0.1656.
 
 ![blade surface](docs/figures/blade_surface.png)
+
+### The physics in 3D on the blade
+
+`physics_blade.py` has the three things the blade network will be trained on: the heat equation in 3D inside the blade, the fixed temperature on the root face, and the gas heating the skin (which uses the normals). Before training I checked them with simple cases on the real blade points:
+
+| function | heat equation | gas side | root |
+|---|---|---|---|
+| exact solution of the heat equation | 0.00000002 | 4.08 | 0.21 |
+| blade as hot as the gas | 0 | 0 | 0.73 |
+| blade still cold | 0 | 4.4 | 0.27 |
+| untrained network | 0.0027 | 5.32 | 0.48 |
+
+The numbers are the mean size of each residual, 0 means the condition holds. A blade as hot as the gas takes in no heat, and a cold blade misses the gas condition by exactly the Biot number 4.4, which is what the condition says should happen.
 
 ### 3D blade viewer
 

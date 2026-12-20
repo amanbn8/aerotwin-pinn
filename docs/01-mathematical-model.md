@@ -281,3 +281,32 @@ What I learned from this:
 - Next is the heat equation residual in 3D and the gas side condition using these normals.
 
 ![blade surface](figures/blade_surface.png)
+
+## The physics in 3D on the blade
+
+`backend/physics_blade.py` has the same residual idea as the rod, but for the blade. There are three residuals and each one is 0 where its condition holds:
+
+- inside the blade: $r_{pde} = \theta_t - (\theta_{xx} + \theta_{yy} + \theta_{zz})$
+- on the root face: $r_{root} = \theta - \theta_{root}$, with $\theta_{root} = (600 - 300)/(1400 - 300) = 0.27$
+- on the skin and the tip: $r_{gas} = \dfrac{\partial \theta}{\partial n} + Bi\,(\theta - 1)$, with $Bi = 4.4$
+
+$\partial\theta/\partial n$ is the gradient of $\theta$ from autograd times the outward normal from the surface points.
+
+Before training anything I checked them on the real blade points (2000 inside, 1200 on the gas side, 200 on the root) with functions where I know what should come out. `backend/check_blade_physics.py` prints the mean size of each residual:
+
+| function | heat equation | gas side | root |
+|---|---|---|---|
+| $e^{-3t}\cos x \cos y \cos z$ (exact solution) | 0.00000002 | 4.08 | 0.21 |
+| $x^2 + y^2 + z^2 + 6t$ (exact solution) | 0 | 19.1 | 2.81 |
+| $\theta = 1$, as hot as the gas | 0 | 0 | 0.73 |
+| $\theta = 0$, still cold | 0 | 4.4 | 0.27 |
+| untrained network | 0.0027 | 5.32 | 0.48 |
+
+What I learned from this:
+
+- The two exact solutions give a heat equation residual of 0, so the 3D residual code is right. They are nowhere near 0 on the other two columns, because they solve the equation but not this blade.
+- A blade that is as hot as the gas has no heat flowing in, so the gas side residual is exactly 0. A cold blade misses by exactly the Biot number 4.4, because the condition says heat must be coming in and the flat function has none. Both come out as expected, so the gas side code and the normals work together.
+- No simple function gets all three columns to 0. Flat functions satisfy the heat equation easily (same as on the rod), so again the boundary conditions are what will pick the answer.
+- Autograd gives an error and not 0 when a function has no curvature at all, like a straight ramp or a constant. I had to handle that case to be able to test with simple functions.
+- Unlike on the rod, every weight of the network gets a gradient now, the last bias too. The gas and root conditions use $\theta$ itself and not only its derivatives.
+- One thing to watch when training: at $t = 0$ the whole blade should be at $\theta = 0$ but the root is held at 0.27. Those two disagree on the root face at the first instant, so the network can not fit both there.
