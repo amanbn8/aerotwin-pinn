@@ -310,3 +310,38 @@ What I learned from this:
 - Autograd gives an error and not 0 when a function has no curvature at all, like a straight ramp or a constant. I had to handle that case to be able to test with simple functions.
 - Unlike on the rod, every weight of the network gets a gradient now, the last bias too. The gas and root conditions use $\theta$ itself and not only its derivatives.
 - One thing to watch when training: at $t = 0$ the whole blade should be at $\theta = 0$ but the root is held at 0.27. Those two disagree on the root face at the first instant, so the network can not fit both there.
+
+## Training on the blade
+
+`backend/train_blade.py` trains a network with inputs $(x, y, z, t)$ on the blade. Like on the rod there is no temperature data, only four loss parts: the heat equation at 3000 points inside, the gas condition at 1700 points on the skin and tip, the root temperature at 300 points and $\theta = 0$ at 1000 points at $t = 0$. 10000 Adam steps, learning rate cut for the last tenth.
+
+Two things had to change from my first try.
+
+**The time window.** I started with $\hat{t}$ from 0 to 1. The blade was at $\theta = 0.94$ already at $\hat{t} = 0.1$ and then nothing changed, so nearly all the training points were looking at a blade that had finished heating. The blade is thin, so it heats fast: volume / surface area / Bi $= 0.166 / 3.97 / 4.4 \approx 0.01$. I changed the window to 0 to 0.05 (about 39 seconds for a 5 cm chord) and give the network $t / 0.05$ so it still sees a number between 0 and 1. The physics code still uses the real $t$.
+
+**The weights.** With 1 / 10 / 10 / 10 the network followed the equation well but went a few percent above $\theta = 1$ (1.02 to 1.04), hotter than the gas, which can not happen, and the start was poor (up to 0.68 at $t = 0$). With 0.1 / 10 / 10 / 10 the maximum is 1.001. That is a ratio of 100, which was too much on the rod. The difference is that the time window is short here, so $\theta_t$ is about 80 at the start where on the rod it was at most about 10, and the pde part is a much bigger number for the same quality.
+
+Results, all measured on new points that were not used in training:
+
+| time (fraction of the run) | mean $\theta$ | min | max | mean abs($r_{pde}$) | heat building up | heat coming in |
+|---|---|---|---|---|---|---|
+| 0 | 0.02 | -0.13 | 0.54 | 2.13 | 13.95 | 14.13 |
+| 0.10 | 0.36 | 0.18 | 0.94 | 0.62 | 8.70 | 8.72 |
+| 0.25 | 0.64 | 0.28 | 0.98 | 0.35 | 4.27 | 4.30 |
+| 0.50 | 0.83 | 0.26 | 1.00 | 0.22 | 1.42 | 1.43 |
+| 1.00 | 0.93 | 0.26 | 1.00 | 0.25 | 0.24 | 0.24 |
+
+The last two columns are a check that does not come from the loss. Adding up the heat equation over the whole blade says: volume times the average of $\theta_t$ inside (heat building up) must equal the surface area times the average of $\partial\theta/\partial n$ over all the faces (heat coming in). The two agree to about 1% at every time.
+
+What I learned from this:
+
+- There is no exact answer for the blade, so I can not give an error like on the rod. What I can say is that the residuals are small on new points and the heat balance closes.
+- The picture makes sense. The thin back edge heats first, the thick middle is last, and the part near the root stays near 0.26 because the root is held at 0.27.
+- The time window matters as much as the network. With the wrong window most of the points are wasted.
+- The right weights depend on how big the numbers in each part are, not on a fixed rule. The 1 / 10 / 10 from the rod did not carry over.
+- It is not perfect at $t = 0$. The mean is 0.02 but some points are at -0.13 or 0.54. At the first instant the skin is asked to be cold and to take in heat at full rate at the same time, and the root is held at 0.27, so the conditions disagree there and the network smooths it over. The pde residual is also biggest at the start (2.1, against a $\theta_t$ of about 80).
+- This is one seed. On the rod the seed changed the result as much as the weights did, so I still need to run a few.
+
+![blade pinn](figures/blade_pinn.png)
+
+![blade pinn loss](figures/blade_pinn_loss.png)

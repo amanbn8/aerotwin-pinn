@@ -36,18 +36,18 @@ def cold(x, y, z, t):
     return torch.zeros_like(x)
 
 
-def blade_data(n_inside=2000, n_skin=1000, n_tip=200, n_root=200):
+def blade_data(n_inside=2000, n_skin=1000, n_tip=200, n_root=200, t_end=T_END):
     inside, kept = inside_points(n_inside)
     skin, skin_normals = side_points(n_skin)
     tip, tip_normals = tip_points(n_tip)
     # the skin and the tip both face the gas
-    gas = add_times(np.concatenate([skin, tip]), T_END, seed=1)
+    gas = add_times(np.concatenate([skin, tip]), t_end, seed=1)
     normals = to_columns(np.concatenate([skin_normals, tip_normals]))
     return {
-        "inside": to_columns(add_times(inside, T_END, seed=0)),
+        "inside": to_columns(add_times(inside, t_end, seed=0)),
         "gas": to_columns(gas),
         "normals": torch.cat(normals, dim=1),
-        "root": to_columns(add_times(root_points(n_root), T_END, seed=2)),
+        "root": to_columns(add_times(root_points(n_root), t_end, seed=2)),
     }
 
 

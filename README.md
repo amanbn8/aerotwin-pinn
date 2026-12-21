@@ -41,7 +41,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Collocation point generator for the blade (inside points and root face)
 - [x] Surface points with outward normals for the gas side
 - [x] Heat equation and boundary conditions in 3D on the blade (checked, not trained yet)
-- [ ] PINN trained on the blade
+- [x] PINN trained on the blade from the physics only, checked with a heat balance
 - [ ] Temperature heatmap on the blade
 
 ## Repository layout
@@ -72,6 +72,7 @@ python compare_weights.py  # compares different weights on the three loss parts 
 python blade_points.py  # makes random points inside the blade and saves a plot
 python blade_surface.py  # makes points on the blade surface with outward normals
 python check_blade_physics.py  # checks the 3D heat equation and blade conditions on known cases
+python train_blade.py  # trains the PINN on the blade and saves plots (a few minutes)
 pytest                # runs the tests
 ```
 
@@ -163,6 +164,23 @@ To check the normals I used the divergence theorem: adding up (position . normal
 | untrained network | 0.0027 | 5.32 | 0.48 |
 
 The numbers are the mean size of each residual, 0 means the condition holds. A blade as hot as the gas takes in no heat, and a cold blade misses the gas condition by exactly the Biot number 4.4, which is what the condition says should happen.
+
+### Training on the blade
+
+`train_blade.py` trains the network on the blade with no temperature data: the heat equation inside, the gas heating the skin and tip, the fixed root temperature and a cold start. The run covers the first 39 seconds or so of heating, which is where the blade goes from cold to nearly gas temperature.
+
+![blade pinn](docs/figures/blade_pinn.png)
+
+The thin back edge heats first and the part near the root stays cool. There is no exact answer to compare with, so as a check I compare the heat building up inside the blade with the heat coming in through its surface, on new points:
+
+| time (fraction of the run) | mean theta | heat building up | heat coming in |
+|---|---|---|---|
+| 0.10 | 0.36 | 8.70 | 8.72 |
+| 0.25 | 0.64 | 4.27 | 4.30 |
+| 0.50 | 0.83 | 1.42 | 1.43 |
+| 1.00 | 0.93 | 0.24 | 0.24 |
+
+They agree to about 1%. It is weakest right at the start, where the conditions disagree with each other. Details in the [maths notes](docs/01-mathematical-model.md#training-on-the-blade).
 
 ### 3D blade viewer
 

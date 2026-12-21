@@ -60,10 +60,13 @@ def root_residual(f, x, y, z, t):
     return f(x, y, z, t) - THETA_ROOT
 
 
-def as_function_3d(net):
+def as_function_3d(net, t_scale=1.0):
     # the network wants one tensor [x, y, z, t]
+    # t_scale: the network is given t / t_scale, so that a short time range
+    # still reaches it as a number between 0 and 1. The physics functions
+    # keep using the real t, autograd takes care of the extra factor.
     def f(x, y, z, t):
-        return net(torch.cat([x, y, z, t], dim=1))
+        return net(torch.cat([x, y, z, t / t_scale], dim=1))
     return f
 
 
