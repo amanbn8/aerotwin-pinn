@@ -33,7 +33,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Repository set up
 - [x] Mathematical model written down
 - [x] Basic PyTorch network (fits the 1D rod solution, physics loss not added yet)
-- [x] React app with a 3D view of the blade mesh (no temperatures on it yet)
+- [x] React app with a 3D view of the blade mesh
 - [x] Heat equation residual with autograd, checked against the exact solution
 - [x] Physics loss (PDE + boundary + initial condition), PINN trained on the 1D rod with no exact values
 - [x] Learning rate study for the spikes in the PINN loss curve
@@ -42,7 +42,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Surface points with outward normals for the gas side
 - [x] Heat equation and boundary conditions in 3D on the blade (checked, not trained yet)
 - [x] PINN trained on the blade from the physics only, checked with a heat balance
-- [ ] Temperature heatmap on the blade
+- [x] Temperature heatmap on the blade in the 3D viewer, with a time slider
 
 ## Repository layout
 
@@ -73,6 +73,7 @@ python blade_points.py  # makes random points inside the blade and saves a plot
 python blade_surface.py  # makes points on the blade surface with outward normals
 python check_blade_physics.py  # checks the 3D heat equation and blade conditions on known cases
 python train_blade.py  # trains the PINN on the blade and saves plots (a few minutes)
+python export_blade_temps.py  # saves the temperatures at the viewer's mesh points for the frontend
 pytest                # runs the tests
 ```
 
@@ -188,7 +189,22 @@ The frontend builds the blade shape in code instead of loading a model file. It 
 
 ![blade viewer](docs/figures/blade_viewer.jpg)
 
-The blade is plain grey for now. In week 2 each mesh point will get a colour from the temperature the network predicts there.
+### Temperatures on the 3D blade
+
+The viewer now colours the blade with the temperatures from the trained network. `export_blade_temps.py` works out the temperature at each of the 2642 mesh points at 21 times and saves them in `frontend/public/blade_temps.json`. The frontend loads that file and gives every mesh point a colour, dark purple for 300 K up to pale yellow for 1400 K. There is a slider for the time (0 to 39 s), a play button, and you can point at the blade to read the temperature there.
+
+![blade heatmap](docs/figures/blade_heatmap.jpg)
+
+The mesh points have to be in the same order in Python and in JavaScript or the colours would land in the wrong places. I compared the two lists and the biggest difference is 1e-7.
+
+| time | coolest | mean of mesh points | hottest |
+|---|---|---|---|
+| 0 s | 215 K | 476 K | 973 K |
+| 3.9 s | 561 K | 890 K | 1365 K |
+| 9.8 s | 637 K | 1130 K | 1410 K |
+| 39.1 s | 619 K | 1327 K | 1402 K |
+
+The thin back edge and the tip heat first and the bottom stays cooler because the root is held at 600 K. The first row shows the weak spot again: at 0 s the whole blade should be at 300 K, but the network already has the back edge hot. From a few seconds on it looks right. Details in the [maths notes](docs/01-mathematical-model.md#temperatures-on-the-3d-viewer).
 
 ## Author
 

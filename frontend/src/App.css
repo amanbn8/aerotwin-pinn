@@ -68,6 +68,50 @@ body {
   margin-right: 8px;
 }
 
+.time-row,
+.colour-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-row {
+  margin-top: 14px;
+}
+
+.panel .slider {
+  width: 100%;
+  margin: 6px 0 8px;
+}
+
+.panel button {
+  width: 100%;
+  padding: 7px 0;
+  font-size: 13px;
+  color: #dfe5ea;
+  background: #2c343d;
+  border: 1px solid #3a444f;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.panel button:hover {
+  background: #36404a;
+}
+
+.colour-bar {
+  height: 12px;
+  margin-top: 16px;
+  border-radius: 2px;
+}
+
+.colour-labels {
+  margin: 4px 0 10px;
+  font-size: 12px;
+  color: #8e9aa6;
+}
+
 .note {
   font-size: 13px;
   line-height: 1.5;

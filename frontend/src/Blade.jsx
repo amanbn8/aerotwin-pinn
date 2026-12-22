@@ -1,14 +1,49 @@
+import { useEffect } from 'react'
+import * as THREE from 'three'
 import { bladeSettings } from './bladeGeometry'
+import { writeColour } from './heat'
 
 // the blade plus a simple platform block under it
-export default function Blade({ geometry, wireframe }) {
+// theta is one number for each vertex, or null to draw the plain grey blade
+export default function Blade({ geometry, wireframe, theta, onPoint }) {
+  // give every vertex its colour whenever the temperatures change
+  useEffect(() => {
+    if (!theta) return
+    const colours = new Float32Array(theta.length * 3)
+    for (let i = 0; i < theta.length; i++) {
+      writeColour(theta[i], colours, i * 3)
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3))
+  }, [geometry, theta])
+
+  // find which corner of the triangle under the mouse is the closest one
+  function handleMove(e) {
+    if (!theta) return
+    const position = geometry.attributes.position
+    const point = e.object.worldToLocal(e.point.clone())
+    const corner = new THREE.Vector3()
+    let best = e.face.a
+    let bestDistance = Infinity
+    for (const i of [e.face.a, e.face.b, e.face.c]) {
+      const d = corner.fromBufferAttribute(position, i).distanceTo(point)
+      if (d < bestDistance) {
+        best = i
+        bestDistance = d
+      }
+    }
+    onPoint(best)
+  }
+
   return (
     <group position={[0, -bladeSettings.span / 2, 0]}>
-      <mesh geometry={geometry}>
+      <mesh geometry={geometry} onPointerMove={handleMove} onPointerOut={() => onPoint(null)}>
+        {/* the key makes react build a new material when the colours are switched on or off */}
         <meshStandardMaterial
-          color="#aab4be"
-          metalness={0.35}
-          roughness={0.4}
+          key={theta ? 'heat' : 'plain'}
+          color={theta ? '#ffffff' : '#aab4be'}
+          vertexColors={theta !== null}
+          metalness={theta ? 0 : 0.35}
+          roughness={theta ? 0.8 : 0.4}
           wireframe={wireframe}
         />
       </mesh>

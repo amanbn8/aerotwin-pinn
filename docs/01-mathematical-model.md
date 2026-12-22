@@ -345,3 +345,37 @@ What I learned from this:
 ![blade pinn](figures/blade_pinn.png)
 
 ![blade pinn loss](figures/blade_pinn_loss.png)
+
+## Temperatures on the 3D viewer
+
+The network gives $\theta$ at any point and time, so to draw it I only need to ask it at the points the viewer draws. The viewer's mesh has 2642 vertices: 31 rings of 80 points up the blade, plus a cap on the root and one on the tip with 81 points each.
+
+`export_blade_temps.py` builds the same vertex list in Python, asks the network for $\theta$ at every vertex at 21 times from 0 to $\hat{t} = 0.05$, and saves the numbers in a json file (327 kB, 3 decimals each). The frontend loads the file once. For a time between two saved ones it takes a straight line between them. Each vertex gets a colour from its $\theta$ and three.js blends the colours across the triangles.
+
+To show real numbers I undo the scaling: $T = T_0 + (T_{gas} - T_0)\,\theta = 300 + 1100\,\theta$ in kelvin, and $t = \hat{t} L^2 / \alpha$, so the run is 39 seconds.
+
+**The order of the vertices.** The json file is just a list of numbers, one for each vertex, so the Python list and the JavaScript list must be in the same order. I printed both and compared them: 2642 points each, biggest difference 1.2e-7, which is only float32 rounding. The frontend also checks that the file has the same number of vertices as the mesh and does not use it if not.
+
+**The colours.** I used the same inferno colours as in the matplotlib plots, without the black end because the background is dark. It goes from dark to light, so hotter is always brighter. A rainbow scale looks nice but makes it hard to tell which of two colours is hotter. I also turned off tone mapping in three.js (the `flat` setting on the canvas), because it changes bright colours and then the blade would not match the colour bar.
+
+What the mesh points show:
+
+| time | coolest | mean | hottest |
+|---|---|---|---|
+| 0 s | 215 K | 476 K | 973 K |
+| 3.9 s | 561 K | 890 K | 1365 K |
+| 9.8 s | 637 K | 1130 K | 1410 K |
+| 19.5 s | 597 K | 1264 K | 1409 K |
+| 39.1 s | 619 K | 1327 K | 1402 K |
+
+What I learned from this:
+
+- Seeing it on the blade is a better check than the tables. The pattern is what I expected: thin back edge and tip first, thick middle last, bottom held down by the root.
+- It also shows the problems more clearly. At 0 s every point should be at 300 K and the picture is clearly wrong there, with the back edge already near 970 K and the coolest point at 215 K, which is colder than the start. The mesh points are all on the surface, and that is where the start is worst, so it looks worse here than the mean over the inside did (0.02).
+- The hottest point goes up to 1410 K, 10 K above the gas. That is under 1% of the range, but it should not happen.
+- The bottom ring of the mesh is at about 680 K on average over the run, not 600 K. That ring is the corner where the root face meets the gas side, so both conditions apply there and the network ends up in between.
+- The temperatures are worked out once and saved, so the viewer does not need the backend running. The downside is that it only knows this mesh and these 21 times.
+
+Next I want to fix the start. One way is to build the cold start into the network output so it is exact, instead of asking for it through the loss.
+
+![blade heatmap](figures/blade_heatmap.jpg)
