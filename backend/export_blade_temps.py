@@ -65,7 +65,7 @@ def temperatures(f, vertices, n_frames=N_FRAMES):
     frames = []
     with torch.no_grad():
         for t in times:
-            frames.append(f(*at_time(vertices, t))[:, 0].numpy())
+            frames.append(f(*at_time(vertices, t))[:, 0].cpu().numpy())
     return times, np.array(frames)
 
 

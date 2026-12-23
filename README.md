@@ -43,6 +43,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Heat equation and boundary conditions in 3D on the blade (checked, not trained yet)
 - [x] PINN trained on the blade from the physics only, checked with a heat balance
 - [x] Temperature heatmap on the blade in the 3D viewer, with a time slider
+- [x] Blade PINN also trained with DeepXDE and compared with my own PyTorch version
 
 ## Repository layout
 
@@ -73,6 +74,7 @@ python blade_points.py  # makes random points inside the blade and saves a plot
 python blade_surface.py  # makes points on the blade surface with outward normals
 python check_blade_physics.py  # checks the 3D heat equation and blade conditions on known cases
 python train_blade.py  # trains the PINN on the blade and saves plots (a few minutes)
+python train_blade_dde.py  # the same blade training done with DeepXDE (about 5 minutes)
 python export_blade_temps.py  # saves the temperatures at the viewer's mesh points for the frontend
 pytest                # runs the tests
 ```
@@ -182,6 +184,24 @@ The thin back edge heats first and the part near the root stays cool. There is n
 | 1.00 | 0.93 | 0.24 | 0.24 |
 
 They agree to about 1%. It is weakest right at the start, where the conditions disagree with each other. Details in the [maths notes](docs/01-mathematical-model.md#training-on-the-blade).
+
+### The blade with DeepXDE
+
+`train_blade_dde.py` solves the same blade problem with the DeepXDE library. DeepXDE has no ready-made twisted blade, so I give it the shape as a point cloud: my points inside the blade, my points on the surface and the outward normals. The heat equation, the gas heating (a Robin condition), the root (a Dirichlet condition) and the cold start are then a few lines each, and DeepXDE builds the loss and does the training.
+
+I kept everything else the same as in my own version (network size, weights, steps, learning rate cut) and compared the two on the same 3000 new points:
+
+| time (fraction of the run) | mean theta, DeepXDE | mean theta, mine | mean difference | biggest difference |
+|---|---|---|---|---|
+| 0 | 0.021 | 0.021 | 0.030 | 0.239 |
+| 0.10 | 0.354 | 0.359 | 0.015 | 0.083 |
+| 0.25 | 0.636 | 0.640 | 0.007 | 0.090 |
+| 0.50 | 0.832 | 0.833 | 0.003 | 0.057 |
+| 1.00 | 0.928 | 0.927 | 0.003 | 0.063 |
+
+![deepxde compare](docs/figures/blade_dde_compare.png)
+
+Two versions written separately give nearly the same temperatures, within 0.003 to 0.015 on average after the start (about 3 to 17 K). The heat balance closes for the DeepXDE version too. Both are least sure at the start. Details in the [maths notes](docs/01-mathematical-model.md#the-blade-with-deepxde).
 
 ### 3D blade viewer
 

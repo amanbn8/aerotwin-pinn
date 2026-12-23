@@ -379,3 +379,60 @@ What I learned from this:
 Next I want to fix the start. One way is to build the cold start into the network output so it is exact, instead of asking for it through the loss.
 
 ![blade heatmap](figures/blade_heatmap.jpg)
+
+## The blade with DeepXDE
+
+Up to here I wrote the training myself in PyTorch, so that I understand every step. The project plan uses DeepXDE, a library made for PINNs, so `train_blade_dde.py` solves the same blade problem with it.
+
+How my problem goes into DeepXDE:
+
+| What | In my own version | In DeepXDE |
+|---|---|---|
+| The shape | `is_inside` and my point generators | `dde.geometry.PointCloud` with my inside points, surface points and normals |
+| Time | a random $t$ for each point | `TimeDomain(0, 0.05)` joined to the shape with `GeometryXTime` |
+| Heat equation | `heat_residual_3d` | a `pde` function using `dde.grad.jacobian` and `dde.grad.hessian` |
+| Gas side | `gas_residual` | `RobinBC`, written as $\partial\theta/\partial n = Bi\,(1 - \theta)$ |
+| Root | `root_residual` | `DirichletBC` with $\theta_{root} = 0.27$ |
+| Cold start | $\theta^2$ at $t = 0$ | `IC` with value 0 |
+| Network | `HeatNet`, 4 layers of 48, tanh | `dde.nn.FNN`, same size |
+| $t / 0.05$ | `as_function_3d(net, t_scale)` | `net.apply_feature_transform` |
+| Weights 0.1 / 10 / 10 / 10 | multiplied in my loop | `loss_weights` in `model.compile` |
+| Learning rate cut at 90% | changed in my loop | `decay=("step", 9000, 0.1)` |
+
+DeepXDE has boxes, spheres and other simple shapes built in, but not a twisted blade. The point cloud geometry was the way in: it takes the points and the normals as they are, and it finds the normal for a surface point by looking the point up. To tell the root from the gas side I check the height of the point ($y = 0$ is the root).
+
+I kept the sizes the same: 3000 points inside, 1500 on the skin, 200 on the tip, 300 on the root, 1000 for the start, 10000 steps.
+
+Results for the DeepXDE version, on new points:
+
+| time (fraction of the run) | mean $\theta$ | min | max | mean abs($r_{pde}$) | heat building up | heat coming in |
+|---|---|---|---|---|---|---|
+| 0 | 0.02 | -0.15 | 0.48 | 0.44 | 13.67 | 13.69 |
+| 0.10 | 0.35 | 0.18 | 0.87 | 0.55 | 8.69 | 8.71 |
+| 0.25 | 0.64 | 0.26 | 0.99 | 0.37 | 4.30 | 4.32 |
+| 0.50 | 0.83 | 0.25 | 0.995 | 0.24 | 1.43 | 1.45 |
+| 1.00 | 0.93 | 0.27 | 1.005 | 0.24 | 0.26 | 0.26 |
+
+And the two versions against each other on the same 3000 new points:
+
+| time (fraction of the run) | mean $\theta$, DeepXDE | mean $\theta$, mine | mean abs difference | biggest difference |
+|---|---|---|---|---|
+| 0 | 0.021 | 0.021 | 0.030 | 0.239 |
+| 0.10 | 0.354 | 0.359 | 0.015 | 0.083 |
+| 0.25 | 0.636 | 0.640 | 0.007 | 0.090 |
+| 0.50 | 0.832 | 0.833 | 0.003 | 0.057 |
+| 1.00 | 0.928 | 0.927 | 0.003 | 0.063 |
+
+What I learned from this:
+
+- The two versions agree. After the start the mean difference is 0.003 to 0.015, which is about 3 to 17 K. So the result does not come from a mistake in my own training loop or in how I wrote the residuals, because DeepXDE works those out its own way. I also tested this directly: the DeepXDE `pde` function and my `heat_residual_3d` give the same numbers on two known functions.
+- It is not a fully separate check. Both versions use my points and my normals, so if the blade shape or the normals were wrong, both would be wrong in the same way. The volume and divergence theorem checks from before are what cover that.
+- The biggest differences are 0.06 to 0.09 at single points, so the two do not agree everywhere. I have not looked at where on the blade those points are yet.
+- The start is the weak part in both. At $t = 0$ DeepXDE has points from -0.15 to 0.48 and the two versions differ by up to 0.24.
+- At $t = 0$ the DeepXDE version follows the heat equation better (0.44 against 2.13). DeepXDE applies the heat equation at the surface points and the start points as well as the inside points (6000 points in all, where I used 3000), and I think that is the reason, but I have not tested it.
+- The setup is shorter in DeepXDE and there is less to get wrong, for example the sign of the normal derivative. But writing it myself first is why I could tell what each DeepXDE piece was doing and check it.
+- DeepXDE moved the network onto the GPU of my Mac by itself. That broke an older script which turned a tensor straight into a NumPy array, so I had to add `.cpu()` there.
+
+![deepxde compare](figures/blade_dde_compare.png)
+
+![deepxde loss](figures/blade_dde_loss.png)
