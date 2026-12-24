@@ -436,3 +436,67 @@ What I learned from this:
 ![deepxde compare](figures/blade_dde_compare.png)
 
 ![deepxde loss](figures/blade_dde_loss.png)
+
+## Building the cold start into the network
+
+The weak spot so far is the start. At $t = 0$ the whole blade should be at $\theta = 0$, but the trained network is off by 0.11 on average on the skin and by up to 0.59. The start was one of the four loss parts, so the network only tries to get it right and trades it against the other three.
+
+`train_blade_cold.py` takes the start out of the loss and builds it in. The output of the network is multiplied by a ramp in time:
+
+$$\theta(x, y, z, t) = \left(1 - e^{-s / rise}\right) N(x, y, z, s), \qquad s = t / 0.05$$
+
+The ramp is exactly 0 at $s = 0$, so $\theta = 0$ at the start whatever the network $N$ gives. The loss is left with three parts (heat equation, gas, root). Autograd goes through the ramp like through anything else, so the physics code did not change. `rise` says how fast the ramp gets to 1.
+
+**Picking rise.** I tried four values, everything else the same as before (same points, weights, 10000 steps):
+
+| rise | pde at 10% | pde at 100% | gas at 10% | root at 100% | biggest $\theta$ |
+|---|---|---|---|---|---|
+| 0.02 | 3.00 | 0.39 | 0.291 | 0.502 | 1.035 |
+| 0.1 | 2.89 | 0.34 | 0.263 | 0.450 | 1.031 |
+| 0.3 | 1.43 | 0.51 | 0.173 | 0.088 | 1.024 |
+| 1.0 | 1.49 | 0.35 | 0.170 | 0.052 | 1.013 |
+
+The numbers are the mean size of each residual on new points. I expected a fast ramp to be best because it gets out of the way quickly. It was the other way round. With a fast ramp the time derivative at the start is huge (the ramp alone gives $1 / (rise \times 0.05)$, which is 1000 for rise 0.02), the pde part is a very big number early in training, and the root never recovers. I kept rise = 1.
+
+**Against the old version**, on the same new points (old / new):
+
+| time (fraction of the run) | pde | gas | root |
+|---|---|---|---|
+| 0.02 | 1.24 / 15.59 | 0.204 / 0.661 | 0.145 / 0.231 |
+| 0.10 | 0.62 / 1.49 | 0.069 / 0.170 | 0.046 / 0.085 |
+| 0.25 | 0.35 / 0.80 | 0.042 / 0.070 | 0.044 / 0.054 |
+| 0.50 | 0.22 / 0.41 | 0.030 / 0.052 | 0.030 / 0.044 |
+| 1.00 | 0.25 / 0.35 | 0.039 / 0.068 | 0.033 / 0.052 |
+
+| | old (start as a loss part) | new (start built in) |
+|---|---|---|
+| $\theta$ at $t = 0$ on the skin, mean size | 0.112 | 0 |
+| $\theta$ at $t = 0$ on the skin, biggest | 0.587 | 0 |
+| $\theta$ at $t = 0$ inside, mean size | 0.057 | 0 |
+
+So the start is now exact, and everything else got worse. Very early (2% of the run) the heat equation is followed about 12 times worse, later about 1.5 to 2 times worse. The heat balance still closes (8.87 / 8.88 at 10%, 0.25 / 0.25 at the end) and the mean temperatures are close to the old ones (0.34, 0.63, 0.83, 0.93).
+
+On the mesh points of the 3D viewer:
+
+| time | old: coolest / mean / hottest | new: coolest / mean / hottest |
+|---|---|---|
+| 0 s | 215 / 476 / 973 K | 300 / 300 / 300 K |
+| 2.0 s | 421 / 727 / 1284 K | 395 / 701 / 1522 K |
+| 3.9 s | 561 / 890 / 1364 K | 472 / 874 / 1444 K |
+| 9.8 s | 636 / 1130 / 1410 K | 594 / 1125 / 1431 K |
+| 39.1 s | 619 / 1327 / 1402 K | 565 / 1325 / 1436 K |
+
+The new one is right at 0 s, but at 2 s it has about 20 mesh points at the back edge of the tip above the gas temperature, the worst at 1522 K. Nothing can be hotter than the gas that heats it, so that is clearly wrong. The old one never went more than 10 K over.
+
+What I learned from this:
+
+- The bad start of the old network was not only weak training. At the first instant the cold skin meets the hot gas, and the real temperature there jumps up very fast in a very thin layer. The old network avoided that by starting with the skin already a bit warm. With the start fixed at exactly 0 the network has to draw that fast rise itself, and with the same size and the same number of steps it can not do it well. The error did not go away, it moved from $t = 0$ to the first second or two.
+- A hard condition is not free. It takes one part out of the loss, but it changes what the network has to learn, and here it made the training harder. The gas part also comes down slower at the beginning of training.
+- The thin back edge of the tip is the hardest place. It is the thinnest part so it heats fastest, and that is where the overshoot is.
+- Which version is "better" depends on the question. For the temperature at exactly 0 s the new one, for everything after the first second the old one. So the 3D viewer keeps using the old network for now, and I say in the viewer that the first second is the least accurate part.
+- Other things I tried quickly and did not keep in the code: a straight line ramp ($s$ times the network) was like rise = 1 but worse at the end (pde 0.70), and putting more of the training points at early times fixed nothing and lost the root. For the old version, adding 1000 skin points to the start part brought the start error on the skin from 0.112 to 0.070, with the residuals a bit worse.
+- Still one seed for everything here.
+
+What would probably help, but I have not tried: a bigger network or more steps for the new version, and a normal numerical solution of the same problem to compare with, so that I know which of the two is closer to the truth in the first seconds.
+
+![cold start](figures/blade_cold_start.png)

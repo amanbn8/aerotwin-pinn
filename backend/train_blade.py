@@ -18,8 +18,8 @@ from blade_points import exact_volume, inside_points, root_points, section_area
 from blade_surface import side_area, side_points, tip_area, tip_points
 from check_blade_physics import blade_data
 from model import HeatNet
-from physics_blade import (as_function_3d, gas_residual, heat_residual_3d, normal_slope,
-                           root_residual, slope, to_columns, with_grad)
+from physics_blade import (as_function_3d, cold_start_function, gas_residual, heat_residual_3d,
+                           normal_slope, root_residual, slope, to_columns, with_grad)
 
 # The blade is thin, so it heats up fast. In scaled time it is nearly done
 # by 0.05, which is about 39 seconds for a 5 cm chord.
@@ -50,10 +50,18 @@ def blade_loss(f, data):
     return pde, gas, root, start
 
 
-def train(steps=10000, lr=1e-3, seed=0, print_every=1000, data=None):
+def make_function(net, rise=None):
+    # rise = None: the plain network, the start is one of the loss parts
+    # rise = a number: the cold start is built in (see cold_start_function)
+    if rise is None:
+        return as_function_3d(net, t_scale=T_END)
+    return cold_start_function(net, t_scale=T_END, rise=rise)
+
+
+def train(steps=10000, lr=1e-3, seed=0, print_every=1000, data=None, rise=None):
     torch.manual_seed(seed)
     net = HeatNet(in_dim=4, hidden=48, n_layers=4)
-    f = as_function_3d(net, t_scale=T_END)
+    f = make_function(net, rise)
     opt = torch.optim.Adam(net.parameters(), lr=lr)
     if data is None:
         data = training_points()

@@ -44,6 +44,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] PINN trained on the blade from the physics only, checked with a heat balance
 - [x] Temperature heatmap on the blade in the 3D viewer, with a time slider
 - [x] Blade PINN also trained with DeepXDE and compared with my own PyTorch version
+- [x] Cold start built into the network output (exact at t = 0) and compared with learning it through the loss
 
 ## Repository layout
 
@@ -75,6 +76,7 @@ python blade_surface.py  # makes points on the blade surface with outward normal
 python check_blade_physics.py  # checks the 3D heat equation and blade conditions on known cases
 python train_blade.py  # trains the PINN on the blade and saves plots (a few minutes)
 python train_blade_dde.py  # the same blade training done with DeepXDE (about 5 minutes)
+python train_blade_cold.py  # blade training with the cold start built in, compared with train_blade.py (a few minutes)
 python export_blade_temps.py  # saves the temperatures at the viewer's mesh points for the frontend
 pytest                # runs the tests
 ```
@@ -202,6 +204,22 @@ I kept everything else the same as in my own version (network size, weights, ste
 ![deepxde compare](docs/figures/blade_dde_compare.png)
 
 Two versions written separately give nearly the same temperatures, within 0.003 to 0.015 on average after the start (about 3 to 17 K). The heat balance closes for the DeepXDE version too. Both are least sure at the start. Details in the [maths notes](docs/01-mathematical-model.md#the-blade-with-deepxde).
+
+### A cold start that is exact
+
+In `train_blade.py` the cold start is one of the loss parts, and the trained network gets it wrong (on the skin it is off by 0.11 on average at t = 0). `train_blade_cold.py` multiplies the network output by a ramp in time that is 0 at t = 0, so the start is exact and does not have to be learned.
+
+| | start as a loss part | start built in |
+|---|---|---|
+| theta at t = 0 on the skin, mean size | 0.112 | 0 |
+| heat equation residual at 2% of the run | 1.24 | 15.59 |
+| heat equation residual at 10% of the run | 0.62 | 1.49 |
+| heat equation residual at the end | 0.25 | 0.35 |
+| hottest mesh point at 2 s | 1284 K | 1522 K |
+
+![cold start](docs/figures/blade_cold_start.png)
+
+The start is now exact, but the rest got worse, most of all in the first seconds, and a few points at the back edge of the tip go above the gas temperature (1400 K), which can not happen. The real temperature at the skin rises very fast at the first instant. The old network avoided that by starting a bit warm, the new one has to follow it and can not with the same size and training. So the error moved from t = 0 to the first second or two. The viewer keeps the old network for now. Details in the [maths notes](docs/01-mathematical-model.md#building-the-cold-start-into-the-network).
 
 ### 3D blade viewer
 

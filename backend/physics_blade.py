@@ -70,6 +70,18 @@ def as_function_3d(net, t_scale=1.0):
     return f
 
 
+def cold_start_function(net, t_scale=1.0, rise=0.1):
+    # Like as_function_3d, but the answer of the network is multiplied by a
+    # ramp in time that is exactly 0 at t = 0. So theta = 0 at the start
+    # whatever the network gives, and the start does not have to be learned.
+    #   theta = (1 - exp(-s / rise)) * net(x, y, z, s),   s = t / t_scale
+    # rise says how fast the ramp gets close to 1: at s = 3 x rise it is 0.95
+    def f(x, y, z, t):
+        s = t / t_scale
+        return (1 - torch.exp(-s / rise)) * net(torch.cat([x, y, z, s], dim=1))
+    return f
+
+
 def to_columns(array):
     # numpy array from the point generators -> one (n, 1) torch column for
     # each column of the array
