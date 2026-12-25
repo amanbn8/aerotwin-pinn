@@ -500,3 +500,57 @@ What I learned from this:
 What would probably help, but I have not tried: a bigger network or more steps for the new version, and a normal numerical solution of the same problem to compare with, so that I know which of the two is closer to the truth in the first seconds.
 
 ![cold start](figures/blade_cold_start.png)
+
+## A reference solution on a grid
+
+Until now I had no correct answer for the blade. I could only say that the residuals are small and the heat balance closes, and yesterday I had two networks that disagree in the first seconds with no way to say which one is right. So `blade_reference.py` solves the same problem the ordinary way, without a network.
+
+The blade is cut into small cubes of side $h$. A cube is kept if its middle is inside the blade (the same `is_inside` test as for the collocation points). For every cube:
+
+$$\frac{d\theta}{dt} = \sum_{neighbours} \frac{\theta_{nb} - \theta}{h^2} \;+\; \sum_{gas\ faces} \frac{w\,(1 - \theta)}{(1/Bi + h/2)\,h} \;+\; \frac{2\,(\theta_{root} - \theta)}{h^2}\ \text{(root face)}$$
+
+The first part is heat moving between cubes that touch. The second is the gas heating every cube face on the outside, where the $h/2$ is the half cube between the face and the middle of the cube. The third is the root, only for the bottom faces of the bottom layer. Time goes forward in small steps of $h^2/8$ (bigger steps than about $h^2/7$ blow up).
+
+**The staircase.** A surface made of cube faces is a staircase, and a staircase has more area than the smooth surface under it. Counted plainly the blade would have 4.76 of surface instead of 3.87 and would heat about 20% too fast. So every outside face gets a weight $w$: the part of the real surface normal that points along that face. For a face looking along x that is $|n_x|$. Added over all faces this gives $n_x^2 + n_y^2 + n_z^2 = 1$ times the real area. The normals come from `blade_surface.py`.
+
+**Does the solver work?** Tests on shapes with a known answer:
+
+- a column heated from the top and closed at the bottom follows the textbook series solution (a sum of cosines) to better than 0.01 at three times
+- a column with the root at the bottom ends as a straight line, as it should
+- a small block with a very small Bi heats as one lump, $1 - e^{-rate \cdot t}$
+
+**Does the grid matter?** Four grid sizes:
+
+| layers in y | cubes | volume | gas area | root area | mean $\theta$ at 2% | 10% | 25% | 50% | 100% |
+|---|---|---|---|---|---|---|---|---|---|
+| 110 | 20673 | 0.1654 | 3.734 | 0.1128 | 0.0930 | 0.3557 | 0.6345 | 0.8324 | 0.9285 |
+| 165 | 69799 | 0.1654 | 3.782 | 0.1084 | 0.0939 | 0.3574 | 0.6358 | 0.8335 | 0.9291 |
+| 220 | 165477 | 0.1655 | 3.804 | 0.1086 | 0.0943 | 0.3581 | 0.6367 | 0.8340 | 0.9294 |
+| 330 | 558551 | 0.1655 | 3.825 | 0.1092 | 0.0947 | 0.3585 | 0.6371 | 0.8342 | 0.9295 |
+| real blade | | 0.1656 | 3.866 | 0.1089 | | | | | |
+
+The mean temperature changes by 0.0004 or less between the last two grids, so I use 220 layers ($h = 0.01$, about 20 seconds for the whole script).
+
+**The two networks against it**, at the middle of every cube of the 220 grid:
+
+| time (fraction of the run) | reference mean | old: mean | old: mean difference | old: 95% within | new: mean | new: mean difference | new: 95% within |
+|---|---|---|---|---|---|---|---|
+| 0.02 | 0.094 | 0.102 | 0.035 | 0.106 | 0.073 | 0.032 | 0.100 |
+| 0.10 | 0.358 | 0.359 | 0.016 | 0.049 | 0.344 | 0.027 | 0.090 |
+| 0.25 | 0.637 | 0.641 | 0.007 | 0.024 | 0.633 | 0.014 | 0.037 |
+| 0.50 | 0.834 | 0.835 | 0.003 | 0.009 | 0.834 | 0.005 | 0.012 |
+| 1.00 | 0.929 | 0.930 | 0.002 | 0.007 | 0.929 | 0.004 | 0.017 |
+
+Old is the network with the start as a loss part (`train_blade.py`), new is the one with the start built in (`train_blade_cold.py`).
+
+What I learned from this:
+
+- The first PINN is close to the grid solution. From 10% of the run on, its mean temperature is within 0.004 of the reference and the mean difference goes from 0.016 down to 0.002, which is about 18 K down to 2 K on a range of 1100 K. It never saw a temperature, only the equation and the conditions, and a completely different method gives nearly the same answer. This is the check I was missing.
+- It also settles yesterday's question. Very early (2% of the run, under a second) the two networks are equally far off, about 0.03. After that the old one is closer at every time, about twice as close. So keeping the old network in the viewer was right.
+- The two networks are wrong in opposite directions at the start. The old one is too warm at 2% (0.102 against 0.094) because it starts warm. The new one is too cold (0.073) because the ramp holds it back.
+- The biggest differences (0.15 to 0.29) are in very few cubes. Early they are at the tip, later all of the worst 200 are in the bottom layer next to the root. That is the corner where the root at 0.27 meets the gas side, which I already saw in the viewer.
+- The reference has its own limits and I should say them. Its surface is still a staircase, so its gas area is 1.6% low (3.804 against 3.866) and the thinnest part at the back edge is only one or two cubes thick. The hottest cube early on depends on the grid (0.60 at 2% with 220 layers, 0.81 with 330), so I did not compare hottest values at early times. The mean values hardly change with the grid.
+- The grid solution never goes above $\theta = 1$, because every step is an average of values that are at most 1. The PINNs have nothing that stops them, which is how the new one got to 1.03.
+- For this one problem the grid solver is faster (seconds against about 4 minutes of training) and more accurate. So the PINN is not the better tool here. Where it should pay off is the next step, finding the conductivity from a few sensor readings, where the grid solver would have to be run again for every guess.
+
+![blade reference](figures/blade_reference.png)
