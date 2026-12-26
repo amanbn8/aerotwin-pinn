@@ -554,3 +554,51 @@ What I learned from this:
 - For this one problem the grid solver is faster (seconds against about 4 minutes of training) and more accurate. So the PINN is not the better tool here. Where it should pay off is the next step, finding the conductivity from a few sensor readings, where the grid solver would have to be run again for every guess.
 
 ![blade reference](figures/blade_reference.png)
+
+## Three random starts
+
+Every blade result so far came from one training run with seed 0. On the rod I had already seen that different seeds give different errors, so one run does not show whether the blade result is typical or lucky. `blade_seeds.py` trains the same network three times with seeds 0, 1 and 2 and compares each run with the grid solution (220 layers).
+
+The seed only changes the weights the network starts with. The training points, the loss weights, the steps and the learning rate are the same in every run.
+
+First a small check: seed 0 trained again today gives exactly the same weights as the `blade_net.pt` from five days ago (biggest difference 0.0). So a run can be repeated, and the differences below come from the seed and nothing else.
+
+Loss parts at the end, on the training points (without the weights):
+
+| seed | pde | gas | root | start |
+|---|---|---|---|---|
+| 0 | 0.21 | 0.0030 | 0.0034 | 0.0053 |
+| 1 | 0.41 | 0.0070 | 0.0038 | 0.0100 |
+| 2 | 0.47 | 0.0059 | 0.0037 | 0.0099 |
+
+Mean difference from the grid solution over all the cubes:
+
+| time (fraction of the run) | reference mean | seed 0 | seed 1 | seed 2 | spread between the runs | average of the three runs |
+|---|---|---|---|---|---|---|
+| 0.02 | 0.094 | 0.035 | 0.052 | 0.049 | 0.041 | 0.043 |
+| 0.10 | 0.358 | 0.016 | 0.029 | 0.025 | 0.024 | 0.022 |
+| 0.25 | 0.637 | 0.007 | 0.012 | 0.012 | 0.011 | 0.010 |
+| 0.50 | 0.834 | 0.003 | 0.005 | 0.004 | 0.005 | 0.003 |
+| 1.00 | 0.929 | 0.002 | 0.003 | 0.003 | 0.005 | 0.002 |
+
+The spread is the biggest minus the smallest of the three runs at each cube, averaged over the cubes. The last column takes the average of the three networks at each cube and compares that with the grid.
+
+The rest for each seed:
+
+| seed | mean $\theta$ at 2% | at 10% | at 100% | 95% of cubes within, at 10% | hottest $\theta$ in the run |
+|---|---|---|---|---|---|
+| 0 | 0.102 | 0.359 | 0.930 | 0.049 | 1.007 |
+| 1 | 0.110 | 0.363 | 0.930 | 0.104 | 1.022 |
+| 2 | 0.108 | 0.361 | 0.930 | 0.072 | 1.005 |
+
+What I learned from this:
+
+- Seed 0 was the best of the three. The other two are about 1.4 to 1.8 times further from the grid in the first quarter of the run. So the numbers I gave yesterday (0.016 down to 0.002) were on the lucky side. The honest range from 10% of the run on is 0.016 to 0.029 going down to 0.002 to 0.003, which is about 18 to 32 K going down to 2 to 3 K.
+- The overall picture does not depend on the seed. All three runs have the same mean temperature as the grid to within 0.005 from 10% on, all three end within 0.003 of it, and all three are worst in the first second.
+- The runs differ from each other about as much as each one differs from the grid. So a good part of the error is just where the training happened to end up.
+- But not all of it. If the error was only chance, the average of the three runs would be clearly closer to the grid than any single run. Early on it is not (0.043 at 2%, between the best and the worst). All three are too warm at 2% (0.102, 0.110, 0.108 against 0.094), so the warm start is a mistake they share. Late in the run the average is as good as the best run.
+- The run with the lowest loss is also the closest to the grid (seed 0 has about half the pde part of the others). That is useful for a case with no reference: train a few seeds and keep the one with the lowest loss.
+- Seed 1 goes up to $\theta = 1.022$, about 24 K above the gas, which can not happen. Seeds 0 and 2 stay under 1.01.
+- Three seeds is still a small number, and I did not change the training points. A wider check would do both.
+
+![blade seeds](figures/blade_seeds.png)

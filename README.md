@@ -46,6 +46,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Blade PINN also trained with DeepXDE and compared with my own PyTorch version
 - [x] Cold start built into the network output (exact at t = 0) and compared with learning it through the loss
 - [x] Reference solution of the blade on a grid (finite volumes) and both PINNs compared with it
+- [x] Blade PINN trained from three different random starts, each compared with the grid solution
 
 ## Repository layout
 
@@ -79,6 +80,7 @@ python train_blade.py  # trains the PINN on the blade and saves plots (a few min
 python train_blade_dde.py  # the same blade training done with DeepXDE (about 5 minutes)
 python train_blade_cold.py  # blade training with the cold start built in, compared with train_blade.py (a few minutes)
 python blade_reference.py  # solves the blade on a grid of small cubes and compares both PINNs with it (about 20 seconds)
+python blade_seeds.py  # trains the blade PINN with three seeds and compares each with the grid solution (about 12 minutes)
 python export_blade_temps.py  # saves the temperatures at the viewer's mesh points for the frontend
 pytest                # runs the tests
 ```
@@ -238,6 +240,24 @@ There is no formula for the blade, so `blade_reference.py` solves the same probl
 ![blade reference](docs/figures/blade_reference.png)
 
 The PINN (the one from `train_blade.py`) never saw a temperature, only the heat equation and the conditions, and it ends up within about 0.002 to 0.016 of a completely different method after the first few seconds (2 to 18 K on a range of 1100 K). It is worst in the first second and in the corner next to the root. The version with the cold start built in is equally far off in the first second and about twice as far off after it, so the viewer stays with the first one. Details in the [maths notes](docs/01-mathematical-model.md#a-reference-solution-on-a-grid).
+
+### Is it luck? Three random starts
+
+All the blade results above came from one training run. `blade_seeds.py` trains the same network with seeds 0, 1 and 2 (only the starting weights change) and compares each run with the grid solution.
+
+| time (fraction of the run) | seed 0 | seed 1 | seed 2 | spread between the runs |
+|---|---|---|---|---|
+| 0.02 | 0.035 | 0.052 | 0.049 | 0.041 |
+| 0.10 | 0.016 | 0.029 | 0.025 | 0.024 |
+| 0.25 | 0.007 | 0.012 | 0.012 | 0.011 |
+| 0.50 | 0.003 | 0.005 | 0.004 | 0.005 |
+| 1.00 | 0.002 | 0.003 | 0.003 | 0.005 |
+
+(mean difference from the grid solution in theta)
+
+![blade seeds](docs/figures/blade_seeds.png)
+
+Seed 0, the one used everywhere above, turned out to be the best of the three, so the earlier numbers were a bit lucky. The other runs are about 1.4 to 1.8 times further off early in the run and nearly the same at the end. All three agree with the grid on the mean temperature and all three are worst in the first second. The run with the lowest training loss is also the closest to the grid, so the loss can be used to choose between runs. Details in the [maths notes](docs/01-mathematical-model.md#three-random-starts).
 
 ### 3D blade viewer
 
