@@ -602,3 +602,43 @@ What I learned from this:
 - Three seeds is still a small number, and I did not change the training points. A wider check would do both.
 
 ![blade seeds](figures/blade_seeds.png)
+
+## The grid answer in the 3D viewer
+
+Until now the viewer only showed what the network says. The grid solution was only numbers in tables. `export_blade_reference.py` puts the grid answer on the same 2642 mesh points at the same 21 times and saves it in `frontend/public/blade_reference.json`, together with the difference between the network and the grid. The viewer has three choices now: network, grid, and network minus grid.
+
+The grid has its numbers in the middle of the cubes and the mesh points sit on the skin, so every mesh point takes the cube whose middle is closest to it. On average that is 0.8 of a cube away. The biggest is 2.8 cubes, at the back edge, where the blade is thinner than one cube. For the difference the network is asked at the middle of that same cube and not at the mesh point, so both answers are for the same place. The price is that the grid picture shows a spot just under the skin. I measured how much that matters with the network: the cube middles are 9 K cooler than the skin on average at 2 s, 3 K at 10 s and nothing at the end.
+
+The difference gets its own colours: blue where the network is too cold, grey where the two agree, red where it is too hot. Full blue and full red are at 0.1 in $\theta$ (110 K) and the scale is the same at every time, so a grey blade late in the run really means a small difference.
+
+At the mesh points (differences in $\theta$, 0.1 is 110 K):
+
+| time | mean size of the difference | most too cold | most too hot | mesh points within 0.1 |
+|---|---|---|---|---|
+| 0 s | 0.152 | -0.091 | 0.591 | 48% |
+| 2.0 s | 0.040 | -0.293 | 0.156 | 90% |
+| 3.9 s | 0.023 | -0.175 | 0.131 | 99% |
+| 9.8 s | 0.014 | -0.036 | 0.183 | 98% |
+| 19.5 s | 0.007 | -0.046 | 0.125 | 99% |
+| 39.1 s | 0.008 | -0.045 | 0.232 | 99% |
+
+Mean size of the difference for the parts of the blade:
+
+| part | 0 s | 2.0 s | 3.9 s | 9.8 s | 19.5 s | 39.1 s |
+|---|---|---|---|---|---|---|
+| ring next to the root (80 points) | 0.134 | 0.079 | 0.043 | 0.095 | 0.061 | 0.086 |
+| tip ring (80 points) | 0.410 | 0.111 | 0.060 | 0.018 | 0.003 | 0.002 |
+| back edge (145 points) | 0.414 | 0.069 | 0.034 | 0.017 | 0.006 | 0.007 |
+| rest of the skin (2175 points) | 0.117 | 0.030 | 0.018 | 0.007 | 0.003 | 0.003 |
+
+![blade difference](figures/blade_difference.jpg)
+
+What the picture shows that the tables did not:
+
+- At 0 s the grid blade is one colour (300 K everywhere) and the network blade is already hot on the tip and the back edge, up to 650 K too hot. This is the warm start again, now as a picture.
+- At 2 s the mistakes are in patches. The tip is too hot, a patch just under the tip at the back edge is too cold (up to 320 K), the middle of the back edge is too hot. On the big faces of the blade the difference is about 30 K on average.
+- From about 10 s on the whole blade is grey except one thin band where the blade meets the root. There the network stays 60 to 100 K too hot for the whole run. At that edge the root rule (600 K) and the gas heating meet, so the temperature changes a lot over a very short distance, and the network draws it too smooth.
+- The mean difference at the mesh points (0.023 at 3.9 s, 0.008 at the end) is bigger than the mean over all the cubes from before (0.016 and 0.002). The mesh points are all at the skin, and the skin is where the network is worst. Inside the blade it is better than these numbers.
+- With the 220 layer grid from the notes the back edge showed slanted stripes in the difference. I ran 330 layers (558551 cubes, about a minute) and the stripes got much weaker while the patches stayed where they were. The mean differences are the same to three decimals at 2 s and later. So the stripes came from the staircase of the grid and the patches are the network's own mistakes. The file for the viewer uses 330 layers.
+
+So the viewer now shows both where the network can be trusted (the big faces, after the first few seconds) and where it can not (the first two seconds, the tip and back edge early, the edge at the root always).

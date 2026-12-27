@@ -47,6 +47,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Cold start built into the network output (exact at t = 0) and compared with learning it through the loss
 - [x] Reference solution of the blade on a grid (finite volumes) and both PINNs compared with it
 - [x] Blade PINN trained from three different random starts, each compared with the grid solution
+- [x] Grid solution and the difference from the network shown on the blade in the 3D viewer
 
 ## Repository layout
 
@@ -82,6 +83,7 @@ python train_blade_cold.py  # blade training with the cold start built in, compa
 python blade_reference.py  # solves the blade on a grid of small cubes and compares both PINNs with it (about 20 seconds)
 python blade_seeds.py  # trains the blade PINN with three seeds and compares each with the grid solution (about 12 minutes)
 python export_blade_temps.py  # saves the temperatures at the viewer's mesh points for the frontend
+python export_blade_reference.py  # saves the grid solution and the difference at the same mesh points (about a minute)
 pytest                # runs the tests
 ```
 
@@ -281,6 +283,24 @@ The mesh points have to be in the same order in Python and in JavaScript or the 
 | 39.1 s | 619 K | 1327 K | 1402 K |
 
 The thin back edge and the tip heat first and the bottom stays cooler because the root is held at 600 K. The first row shows the weak spot again: at 0 s the whole blade should be at 300 K, but the network already has the back edge hot. From a few seconds on it looks right. Details in the [maths notes](docs/01-mathematical-model.md#temperatures-on-the-3d-viewer).
+
+### Network, grid and difference on the 3D blade
+
+The viewer can now switch between three things: the network's temperatures, the grid solution, and the network minus the grid. `export_blade_reference.py` takes the grid answer at the cube closest to each mesh point, asks the network at the same cubes, and saves both in `frontend/public/blade_reference.json`. The difference has its own colours, blue where the network is too cold, grey where they agree and red where it is too hot, with full colour at 110 K.
+
+![blade difference](docs/figures/blade_difference.jpg)
+
+| time | mean size of the difference | most too cold | most too hot |
+|---|---|---|---|
+| 0 s | 168 K | -100 K | +650 K |
+| 2.0 s | 44 K | -322 K | +172 K |
+| 3.9 s | 25 K | -192 K | +144 K |
+| 9.8 s | 15 K | -40 K | +201 K |
+| 39.1 s | 9 K | -50 K | +255 K |
+
+(at the 2642 mesh points, which are all at the skin, where the network is worst)
+
+The picture shows where the network goes wrong, which the tables could not. In the first two seconds it is the tip and the back edge. After about 10 s the blade is grey everywhere except one thin band where the blade meets the root, where the network stays 60 to 100 K too hot for the whole run. With the 220 layer grid the difference also had slanted stripes at the back edge. They got much weaker with 330 layers while the patches stayed, so the stripes were the grid's and the patches are the network's. Details in the [maths notes](docs/01-mathematical-model.md#the-grid-answer-in-the-3d-viewer).
 
 ## Author
 

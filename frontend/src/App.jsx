@@ -3,8 +3,15 @@ import { Canvas } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import Blade from './Blade'
 import { bladeSettings, buildBlade } from './bladeGeometry'
-import { stops, thetaAt, toKelvin } from './heat'
+import { DIFF_RANGE, diffStops, stops, thetaAt, toKelvin } from './heat'
 import './App.css'
+
+// what the colours on the blade can show
+const views = [
+  { id: 'network', label: 'Network (PINN)' },
+  { id: 'grid', label: 'Grid solution' },
+  { id: 'difference', label: 'Difference (network - grid)' },
+]
 
 export default function App() {
   const [wireframe, setWireframe] = useState(false)
@@ -13,6 +20,9 @@ export default function App() {
   // temperatures from the PINN (made by backend/export_blade_temps.py)
   const [temps, setTemps] = useState(null)
   const [problem, setProblem] = useState('')
+  // the grid answer and the difference (made by backend/export_blade_reference.py)
+  const [reference, setReference] = useState(null)
+  const [view, setView] = useState('network')
   const [showTemps, setShowTemps] = useState(true)
   const [time, setTime] = useState(1) // 0 = start of the run, 1 = end
   const [playing, setPlaying] = useState(false)
@@ -37,6 +47,16 @@ export default function App() {
       .catch(() => setProblem('blade_temps.json not found. Run backend/export_blade_temps.py first.'))
   }, [nVertices])
 
+  // the viewer still works without this second file, only the network view is left then
+  useEffect(() => {
+    fetch('blade_reference.json')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.n_vertices === nVertices) setReference(data)
+      })
+      .catch(() => {})
+  }, [nVertices])
+
   // move the time forward while playing, the whole run takes about 6 seconds
   useEffect(() => {
     if (!playing) return
@@ -52,23 +72,43 @@ export default function App() {
     return () => clearInterval(timer)
   }, [playing])
 
-  const theta = useMemo(() => (temps ? thetaAt(temps.theta, time) : null), [temps, time])
+  // the grid and difference views need the second file with the same number of frames
+  const hasReference = temps && reference && reference.theta.length === temps.theta.length
+  const shownView = hasReference ? view : 'network'
+  const isDifference = shownView === 'difference'
+
+  const theta = useMemo(() => {
+    if (!temps) return null
+    let frames = temps.theta
+    if (shownView === 'grid') frames = reference.theta
+    if (shownView === 'difference') frames = reference.difference
+    return thetaAt(frames, time)
+  }, [temps, reference, shownView, time])
 
   let coldest = 0
   let hottest = 0
   let mean = 0
   let seconds = 0
   let lastSecond = 0
+  let kelvinPerTheta = 0
   if (theta) {
     coldest = Infinity
     hottest = -Infinity
     for (const v of theta) {
       coldest = Math.min(coldest, v)
       hottest = Math.max(hottest, v)
-      mean += v / theta.length
+      // for the difference the mean is of the size, or too hot and too cold cancel
+      mean += (isDifference ? Math.abs(v) : v) / theta.length
     }
     lastSecond = temps.seconds[temps.seconds.length - 1]
     seconds = time * lastSecond
+    kelvinPerTheta = temps.t_gas_kelvin - temps.t_start_kelvin
+  }
+
+  // a difference in kelvin with its sign, like +12 K
+  function signed(difference) {
+    const k = Math.round(difference * kelvinPerTheta)
+    return (k > 0 ? '+' : '') + k + ' K'
   }
 
   function play() {
@@ -134,8 +174,26 @@ export default function App() {
                 checked={showTemps}
                 onChange={(e) => setShowTemps(e.target.checked)}
               />
-              Show temperature from the PINN
+              Colour the blade
             </label>
+
+            {views.map((v) => (
+              <label key={v.id} className="choice">
+                <input
+                  type="radio"
+                  name="view"
+                  checked={shownView === v.id}
+                  disabled={!hasReference && v.id !== 'network'}
+                  onChange={() => setView(v.id)}
+                />
+                {v.label}
+              </label>
+            ))}
+            {!hasReference && (
+              <p className="note">
+                For the other two run backend/export_blade_reference.py.
+              </p>
+            )}
 
             <div className="time-row">
               <span>Time</span>
@@ -162,45 +220,94 @@ export default function App() {
 
             <div
               className="colour-bar"
-              style={{ background: `linear-gradient(to right, ${stops.join(', ')})` }}
+              style={{
+                background: `linear-gradient(to right, ${(isDifference ? diffStops : stops).join(', ')})`,
+              }}
             />
-            <div className="colour-labels">
-              <span>{toKelvin(0, temps)} K</span>
-              <span>{toKelvin(0.5, temps)} K</span>
-              <span>{toKelvin(1, temps)} K</span>
-            </div>
+            {isDifference ? (
+              <div className="colour-labels">
+                <span>{signed(-DIFF_RANGE)}</span>
+                <span>0</span>
+                <span>{signed(DIFF_RANGE)}</span>
+              </div>
+            ) : (
+              <div className="colour-labels">
+                <span>{toKelvin(0, temps)} K</span>
+                <span>{toKelvin(0.5, temps)} K</span>
+                <span>{toKelvin(1, temps)} K</span>
+              </div>
+            )}
 
-            <table>
-              <tbody>
-                <tr>
-                  <td>Coolest point</td>
-                  <td>{toKelvin(coldest, temps).toFixed(0)} K</td>
-                </tr>
-                <tr>
-                  <td>Mean (mesh points)</td>
-                  <td>{toKelvin(mean, temps).toFixed(0)} K</td>
-                </tr>
-                <tr>
-                  <td>Hottest point</td>
-                  <td>{toKelvin(hottest, temps).toFixed(0)} K</td>
-                </tr>
-                <tr>
-                  <td>Under the mouse</td>
-                  <td>
-                    {showTemps && pointed !== null
-                      ? toKelvin(theta[pointed], temps).toFixed(0) + ' K'
-                      : '-'}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            {isDifference ? (
+              <table>
+                <tbody>
+                  <tr>
+                    <td>Most too cold</td>
+                    <td>{signed(coldest)}</td>
+                  </tr>
+                  <tr>
+                    <td>Mean size (mesh points)</td>
+                    <td>{Math.round(mean * kelvinPerTheta)} K</td>
+                  </tr>
+                  <tr>
+                    <td>Most too hot</td>
+                    <td>{signed(hottest)}</td>
+                  </tr>
+                  <tr>
+                    <td>Under the mouse</td>
+                    <td>{showTemps && pointed !== null ? signed(theta[pointed]) : '-'}</td>
+                  </tr>
+                </tbody>
+              </table>
+            ) : (
+              <table>
+                <tbody>
+                  <tr>
+                    <td>Coolest point</td>
+                    <td>{toKelvin(coldest, temps).toFixed(0)} K</td>
+                  </tr>
+                  <tr>
+                    <td>Mean (mesh points)</td>
+                    <td>{toKelvin(mean, temps).toFixed(0)} K</td>
+                  </tr>
+                  <tr>
+                    <td>Hottest point</td>
+                    <td>{toKelvin(hottest, temps).toFixed(0)} K</td>
+                  </tr>
+                  <tr>
+                    <td>Under the mouse</td>
+                    <td>
+                      {showTemps && pointed !== null
+                        ? toKelvin(theta[pointed], temps).toFixed(0) + ' K'
+                        : '-'}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
 
-            <p className="note">
-              These are predictions from the network trained on the heat equation only, not
-              measurements. The blade starts at {toKelvin(0, temps)} K and the gas is at{' '}
-              {toKelvin(1, temps)} K. The first second or so is the least accurate part, see
-              the notes.
-            </p>
+            {shownView === 'network' && (
+              <p className="note">
+                These are predictions from the network trained on the heat equation only, not
+                measurements. The blade starts at {toKelvin(0, temps)} K and the gas is at{' '}
+                {toKelvin(1, temps)} K. The first second or so is the least accurate part, see
+                the notes.
+              </p>
+            )}
+            {shownView === 'grid' && (
+              <p className="note">
+                The same blade solved without a network, by cutting it into {reference.cubes}{' '}
+                small cubes and stepping the heat forward in time. Each mesh point shows the
+                cube closest to it, which sits just under the skin.
+              </p>
+            )}
+            {isDifference && (
+              <p className="note">
+                Network minus grid, both taken at the same cubes. Blue is where the network is
+                too cold, red where it is too hot, grey where they agree. The colours stop at{' '}
+                {Math.round(DIFF_RANGE * kelvinPerTheta)} K either way.
+              </p>
+            )}
           </>
         )}
 
@@ -222,6 +329,7 @@ export default function App() {
             geometry={geometry}
             wireframe={wireframe}
             theta={showTemps ? theta : null}
+            isDifference={isDifference}
             onPoint={setPointed}
           />
 

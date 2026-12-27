@@ -68,6 +68,10 @@ body {
   margin-right: 8px;
 }
 
+.panel .choice {
+  margin: 6px 0 6px 22px;
+}
+
 .time-row,
 .colour-labels {
   display: flex;

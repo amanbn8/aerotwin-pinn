@@ -1,20 +1,23 @@
 import { useEffect } from 'react'
 import * as THREE from 'three'
 import { bladeSettings } from './bladeGeometry'
-import { writeColour } from './heat'
+import { writeColour, writeDiffColour } from './heat'
 
 // the blade plus a simple platform block under it
 // theta is one number for each vertex, or null to draw the plain grey blade
-export default function Blade({ geometry, wireframe, theta, onPoint }) {
-  // give every vertex its colour whenever the temperatures change
+// with isDifference the numbers are network minus grid and get the blue to
+// red colours instead of the temperature ones
+export default function Blade({ geometry, wireframe, theta, isDifference, onPoint }) {
+  // give every vertex its colour whenever the numbers change
   useEffect(() => {
     if (!theta) return
+    const write = isDifference ? writeDiffColour : writeColour
     const colours = new Float32Array(theta.length * 3)
     for (let i = 0; i < theta.length; i++) {
-      writeColour(theta[i], colours, i * 3)
+      write(theta[i], colours, i * 3)
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3))
-  }, [geometry, theta])
+  }, [geometry, theta, isDifference])
 
   // find which corner of the triangle under the mouse is the closest one
   function handleMove(e) {

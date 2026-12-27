@@ -1,5 +1,6 @@
 torch
 deepxde
 numpy
+scipy
 matplotlib
 pytest
