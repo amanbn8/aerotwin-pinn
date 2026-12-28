@@ -642,3 +642,47 @@ What the picture shows that the tables did not:
 - With the 220 layer grid from the notes the back edge showed slanted stripes in the difference. I ran 330 layers (558551 cubes, about a minute) and the stripes got much weaker while the patches stayed where they were. The mean differences are the same to three decimals at 2 s and later. So the stripes came from the staircase of the grid and the patches are the network's own mistakes. The file for the viewer uses 330 layers.
 
 So the viewer now shows both where the network can be trusted (the big faces, after the first few seconds) and where it can not (the first two seconds, the tip and back edge early, the edge at the root always).
+
+## Sensor readings for the inverse problem
+
+Week 3 is the inverse problem. So far I gave the computer the conductivity $k$ and asked for the temperatures. Now it goes the other way: a few temperature readings are given and $k$ has to be found.
+
+I have no real blade and no real sensors, so I make the readings with the grid solver. `blade_sensors.py` puts six sensors inside the blade, in the middle of the thickness (like a thermocouple in a drilled hole), and reads each one every 2 seconds, 20 readings over the 39 seconds:
+
+| sensor | where |
+|---|---|
+| 1 | thick part (30% along the chord), 10% of the height, close to the root |
+| 2 | thick part, 25% of the height |
+| 3 | thick part, half height |
+| 4 | thick part, 90% of the height, close to the tip |
+| 5 | front edge (5% along the chord), half height |
+| 6 | thin back part (80% along the chord), half height |
+
+**How k gets into the solver.** After the scaling $k$ is not in the equation as a number any more. It is hidden in two places: the time unit $L^2/\alpha$ with $\alpha = k / (\rho c_p)$, and $Bi = hL/k$. So for $k = c \cdot 11.4$ the same second is $c$ times as far in scaled time and $Bi$ is $c$ times smaller. I did not have to change the solver, only run it to $c \cdot \hat{t}$ with $Bi / c$. $\rho$, $c_p$ and the gas side $h$ stay the same.
+
+Two tests for this, on shapes where I know the answer: a small block with a tiny $Bi$ heats at the same speed for every $k$ (it is one temperature all through, so how well it conducts does not matter), and a column with the root below and gas on top ends on the straight line that belongs to its own $Bi$.
+
+**Can the readings tell one k from another?** Before trying to find $k$ I solved the blade for five values and looked at how far each sensor moves away from its readings for $k = 11.4$. Mean over the 20 readings, biggest in brackets, in kelvin:
+
+| sensor | k = 5.7 | k = 8.55 | k = 17.1 | k = 22.8 |
+|---|---|---|---|---|
+| 1 thick, near the root | 40 (81) | 16 (30) | 24 (38) | 42 (70) |
+| 2 thick, quarter height | 55 (78) | 19 (29) | 20 (34) | 30 (56) |
+| 3 thick, half height | 49 (74) | 18 (28) | 20 (33) | 32 (53) |
+| 4 thick, near the tip | 40 (75) | 15 (29) | 16 (35) | 25 (57) |
+| 5 front edge | 4 (16) | 2 (6) | 4 (13) | 8 (24) |
+| 6 thin back part | 6 (29) | 3 (11) | 4 (12) | 7 (17) |
+
+The noise I put on the readings has a spread of 5 K, which is roughly what a thermocouple at these temperatures does.
+
+![blade sensors](figures/blade_sensors.png)
+
+What I learned:
+
+- The four sensors in the thick part move 15 to 20 K when $k$ changes by a quarter. That is three to four times the noise, and there are 20 readings of each, so these readings should be able to pin $k$ down.
+- The two sensors in the thin parts move 2 to 3 K for the same change, less than the noise. A thin piece of metal is nearly one temperature through its thickness, so how well it conducts hardly matters. It heats at the speed the gas gives it. This is the same thing the small block test checks.
+- In the thick part a bigger $k$ makes the middle hotter early on, because the heat gets from the skin to the middle faster. Sensor 3 at 10 s reads 838 K for $k = 5.7$ and 965 K for $k = 22.8$.
+- Close to the root it turns round later. Sensor 1 is hotter with a bigger $k$ at 10 s (757 K against 874 K) but cooler at the end (1258 K against 1152 K), because a blade that conducts better also loses more heat down into the root. So this sensor still says something about $k$ at the end of the run, when the others have all reached nearly the gas temperature.
+- The thin sensors also depend on the grid. Between 220 and 330 layers the thick sensors change by 1 K or less on average, the thin ones by 2 to 3 K (8 K at most), about as much as $k$ moves them. One more reason not to rely on them.
+
+So where the sensors are matters more than how many there are. The readings for $k = 11.4$ with the noise on them are saved in `backend/sensor_readings.csv` (120 rows). The next step is to take that file, pretend $k$ is not known, and get it back.

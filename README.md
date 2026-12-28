@@ -48,6 +48,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Reference solution of the blade on a grid (finite volumes) and both PINNs compared with it
 - [x] Blade PINN trained from three different random starts, each compared with the grid solution
 - [x] Grid solution and the difference from the network shown on the blade in the 3D viewer
+- [x] Sensor readings for the inverse problem made with the grid solver, and a check of which sensors react to the conductivity
 
 ## Repository layout
 
@@ -84,6 +85,7 @@ python blade_reference.py  # solves the blade on a grid of small cubes and compa
 python blade_seeds.py  # trains the blade PINN with three seeds and compares each with the grid solution (about 12 minutes)
 python export_blade_temps.py  # saves the temperatures at the viewer's mesh points for the frontend
 python export_blade_reference.py  # saves the grid solution and the difference at the same mesh points (about a minute)
+python blade_sensors.py  # makes sensor readings for five conductivities and saves the noisy ones for the inverse problem (about 40 seconds)
 pytest                # runs the tests
 ```
 
@@ -301,6 +303,21 @@ The viewer can now switch between three things: the network's temperatures, the 
 (at the 2642 mesh points, which are all at the skin, where the network is worst)
 
 The picture shows where the network goes wrong, which the tables could not. In the first two seconds it is the tip and the back edge. After about 10 s the blade is grey everywhere except one thin band where the blade meets the root, where the network stays 60 to 100 K too hot for the whole run. With the 220 layer grid the difference also had slanted stripes at the back edge. They got much weaker with 330 layers while the patches stayed, so the stripes were the grid's and the patches are the network's. Details in the [maths notes](docs/01-mathematical-model.md#the-grid-answer-in-the-3d-viewer).
+
+### Sensor readings for finding the conductivity
+
+Week 3 turns the problem round: given a few temperature readings, find the conductivity $k$ of the blade. There are no real sensors, so `blade_sensors.py` makes the readings with the grid solver: six sensors in the middle of the blade's thickness, read every 2 seconds, with 5 K of noise. Before trying to find $k$ I checked that the readings can tell one $k$ from another, by solving the blade for five values.
+
+![blade sensors](docs/figures/blade_sensors.png)
+
+| sensor | reading moves by, k 25% lower | k 50% higher |
+|---|---|---|
+| 1 to 4, in the thick part | 15 to 19 K | 16 to 24 K |
+| 5 and 6, front edge and thin back part | 2 to 3 K | 4 K |
+
+(mean over the 20 readings of a sensor, against 5 K of noise)
+
+The sensors in the thick part react three to four times more than the noise. The ones in the thin parts hardly react: thin metal is nearly one temperature through its thickness, so how well it conducts does not matter there. The sensor close to the root is the only one that still depends on $k$ at the end of the run, because a blade that conducts better loses more heat into the root. The noisy readings for $k = 11.4$ W/m K are saved in `backend/sensor_readings.csv` for the next step, getting $k$ back from them. Details in the [maths notes](docs/01-mathematical-model.md#sensor-readings-for-the-inverse-problem).
 
 ## Author
 
