@@ -686,3 +686,65 @@ What I learned:
 - The thin sensors also depend on the grid. Between 220 and 330 layers the thick sensors change by 1 K or less on average, the thin ones by 2 to 3 K (8 K at most), about as much as $k$ moves them. One more reason not to rely on them.
 
 So where the sensors are matters more than how many there are. The readings for $k = 11.4$ with the noise on them are saved in `backend/sensor_readings.csv` (120 rows). The next step is to take that file, pretend $k$ is not known, and get it back.
+
+## Getting the conductivity back from the readings
+
+`find_conductivity.py` takes `sensor_readings.csv` and treats $k$ as unknown. The method is the simplest one I could think of:
+
+1. try a value of $k$
+2. solve the blade with the grid solver and read the six sensors
+3. measure how far those readings are from the saved ones. I call this the misfit: the root of the mean squared difference, in kelvin
+4. the $k$ with the smallest misfit is the answer
+
+One solve on the 220 layer grid takes a few seconds, so I do not solve again for every $k$. I solve for 13 values from 5.7 to 22.8 W/m K (each 12% above the one before) and join the readings with a smooth curve in between, a cubic spline in $\log k$. Then the smallest misfit is found on that curve.
+
+| k tried | misfit, all six (K) | thick part only | thin edges only |
+|---|---|---|---|
+| 5.70 | 42.9 | 52.2 | 9.0 |
+| 8.06 | 20.0 | 24.1 | 5.7 |
+| 10.16 | 8.0 | 9.3 | 4.3 |
+| 11.40 | 4.8 | 5.1 | 4.1 |
+| 12.80 | 7.1 | 8.1 | 4.3 |
+| 16.12 | 16.6 | 19.8 | 6.3 |
+| 22.80 | 31.2 | 37.4 | 11.1 |
+
+**The answer is k = 11.50 W/m K.** The readings were made with 11.4, so it is 0.9% off. The misfit left at the best $k$ is 4.77 K, the same as the spread of the noise that was put on the readings (4.77 K). So what is left is only noise and no other $k$ could explain the readings better. Solving the blade once more at 11.50 gives the same misfit, so the curve between the 13 values did not fool me.
+
+**How sure is it?** I took the readings of the best fit, put new noise of the same size on them, found $k$ again, and did that 200 times. The spread of the 200 answers shows what the noise alone does to $k$.
+
+| sensors used | k found | spread | middle 95% of the answers |
+|---|---|---|---|
+| all six | 11.50 | 0.10 | 11.32 to 11.71 |
+| thick part (1 to 4) | 11.50 | 0.11 | 11.31 to 11.71 |
+| thin edges (5 and 6) | 11.39 | 0.58 | 10.41 to 12.54 |
+| sensor 1 alone | 11.48 | 0.24 | 11.11 to 11.99 |
+| sensor 2 alone | 11.68 | 0.18 | 11.31 to 11.98 |
+| sensor 3 alone | 11.52 | 0.19 | 11.20 to 11.87 |
+| sensor 4 alone | 11.25 | 0.25 | 10.76 to 11.76 |
+| sensor 5 alone | 12.42 | 0.60 | 11.36 to 13.63 |
+| sensor 6 alone | 10.40 | 0.82 | 9.07 to 12.11 |
+
+![finding k](figures/blade_find_k.png)
+
+**What if something is a little off?** The readings were made with the same solver I fit them with, which is easier than real life. Two small checks of what a mismatch does, using all six sensors:
+
+| what is off | k found | misfit left (K) |
+|---|---|---|
+| nothing | 11.50 | 4.77 |
+| every sensor one cube (0.5 mm) higher than I think | 11.51 | 5.72 |
+| every sensor one cube lower | 11.42 | 5.82 |
+| fitted with a grid of 165 layers | 11.50 | 5.75 |
+| fitted with a grid of 110 layers | 11.75 | 8.37 |
+
+What I learned:
+
+- It works. From 120 noisy readings $k$ comes back within 1%, and the true value is inside the range the noise allows (11.32 to 11.71). One reading is 5 K off, but there are 80 readings in the thick part and the noise averages out.
+- The misfit curve has one clear lowest point for the thick sensors. For the thin edges it is nearly flat (4.1 to 5.7 K all the way from 8 to 14 W/m K), so they cannot pick a value. This is what the check in the last section said would happen.
+- Leaving the thin sensors out changes nothing (11.50 both ways). On their own they give a range five times wider. Their answer of 11.39 looks good but is luck: sensor 5 alone says 12.42 and sensor 6 alone says 10.40.
+- One thick sensor alone already gives $k$ to about 2%. Four of them give 1%.
+- The misfit left over is a useful warning. When everything is right it equals the noise (4.8 K). When the sensors are half a millimetre away or the grid is coarser it goes up to 5.7 or 8.4 K, even where $k$ still comes out about right.
+- The sensor near the root needs its position known very well. With all sensors moved by one cube, sensor 1 alone gives 12.23 (higher) or 10.81 (lower) in place of 11.48, three times more than the noise moves it. The temperature changes fast with height there. The other three thick sensors keep the combined answer between 11.42 and 11.51.
+- The 95% range only counts the noise. With the 110 layer grid the answer is 11.75, outside that range. So a model that is a bit wrong can cost more than the noise does, and the range should not be read as the whole error.
+- A small roughness I found on the way: the solver saves a reading at the nearest time step, which can be 0.005 s off on the 220 layer grid. In the first seconds that is up to about 1 K. Small next to 5 K of noise, so I left it.
+
+Not checked yet: I took the gas side $h$, the root temperature and the blade shape as known. If $h$ was unknown too, a wrong $h$ might be hidden by a wrong $k$. The next step is to find $k$ with the PINN, by making it a number the training can change, and compare with this answer.

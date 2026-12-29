@@ -49,6 +49,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Blade PINN trained from three different random starts, each compared with the grid solution
 - [x] Grid solution and the difference from the network shown on the blade in the 3D viewer
 - [x] Sensor readings for the inverse problem made with the grid solver, and a check of which sensors react to the conductivity
+- [x] Conductivity found back from the saved sensor readings with the grid solver, with a range for how sure it is
 
 ## Repository layout
 
@@ -86,6 +87,7 @@ python blade_seeds.py  # trains the blade PINN with three seeds and compares eac
 python export_blade_temps.py  # saves the temperatures at the viewer's mesh points for the frontend
 python export_blade_reference.py  # saves the grid solution and the difference at the same mesh points (about a minute)
 python blade_sensors.py  # makes sensor readings for five conductivities and saves the noisy ones for the inverse problem (about 40 seconds)
+python find_conductivity.py  # finds the conductivity back from the saved readings and how sure the answer is (about 2 minutes)
 pytest                # runs the tests
 ```
 
@@ -318,6 +320,20 @@ Week 3 turns the problem round: given a few temperature readings, find the condu
 (mean over the 20 readings of a sensor, against 5 K of noise)
 
 The sensors in the thick part react three to four times more than the noise. The ones in the thin parts hardly react: thin metal is nearly one temperature through its thickness, so how well it conducts does not matter there. The sensor close to the root is the only one that still depends on $k$ at the end of the run, because a blade that conducts better loses more heat into the root. The noisy readings for $k = 11.4$ W/m K are saved in `backend/sensor_readings.csv` for the next step, getting $k$ back from them. Details in the [maths notes](docs/01-mathematical-model.md#sensor-readings-for-the-inverse-problem).
+
+### Finding the conductivity from the readings
+
+`find_conductivity.py` takes the saved readings and treats $k$ as unknown. It tries values of $k$ from 5.7 to 22.8 W/m K with the grid solver and keeps the one whose sensor readings are closest to the saved ones. To see how sure the answer is, the fit is repeated 200 times with new noise.
+
+![finding k](docs/figures/blade_find_k.png)
+
+| sensors used | k found (W/m K) | middle 95% of the 200 answers |
+|---|---|---|
+| all six | 11.50 | 11.32 to 11.71 |
+| thick part only (1 to 4) | 11.50 | 11.31 to 11.71 |
+| thin edges only (5 and 6) | 11.39 | 10.41 to 12.54 |
+
+The readings were made with $k = 11.4$, so the answer is 0.9% off and the true value is inside the range. The difference left between the solver and the readings is 4.8 K, which is just the noise. The two thin sensors add nothing, as the check before said. Two things can cost more than the noise: a sensor near the root that is half a millimetre from where I think it is (that sensor alone then says 10.8 or 12.2), and a grid that is too coarse (110 layers gives 11.75). In both cases the leftover difference goes up, which is how I would notice. Details in the [maths notes](docs/01-mathematical-model.md#getting-the-conductivity-back-from-the-readings).
 
 ## Author
 
