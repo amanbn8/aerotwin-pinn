@@ -748,3 +748,49 @@ What I learned:
 - A small roughness I found on the way: the solver saves a reading at the nearest time step, which can be 0.005 s off on the 220 layer grid. In the first seconds that is up to about 1 K. Small next to 5 K of noise, so I left it.
 
 Not checked yet: I took the gas side $h$, the root temperature and the blade shape as known. If $h$ was unknown too, a wrong $h$ might be hidden by a wrong $k$. The next step is to find $k$ with the PINN, by making it a number the training can change, and compare with this answer.
+
+## Letting the PINN find the conductivity
+
+`train_blade_k.py` is the first try at the inverse problem with the PINN itself. Two things change from `train_blade.py`:
+
+- $k$ is not fixed any more. It is one more number the training can change, next to the weights of the network.
+- The loss gets a fifth part, the **data loss**: the mean squared difference between the network and the 120 saved readings at the six sensors.
+
+Without the data loss any $k$ would do, because the four physics parts can be made small for every $k$. The readings are what should pick one.
+
+**The equations with k in them.** The scaled equations were written for $k = 11.4$. For $k = c \cdot 11.4$ they become
+
+$$\theta_t = c \, \nabla^2 \theta \qquad\qquad -c \, \frac{\partial \theta}{\partial n} = Bi \, (\theta - 1)$$
+
+which is the same thing `blade_sensors.py` does by stretching the time. The training changes $\log c$ and not $c$, so $c$ can never go below zero. Two tests for this part: a function that solves the heat equation exactly for $c = 2$ gives zero residual with $c = 2$ and not with $c = 1$, and when only $\log c$ is trained on a function made with $c = 1.5$ it ends on 1.5.
+
+**First tries, 10000 steps.** I started $k$ at 5.7 and at 22.8 to see if both end in the same place.
+
+| gas side written as | data weight | start 5.7 ends on | start 22.8 ends on |
+|---|---|---|---|
+| $-\partial\theta/\partial n = (Bi/c)(\theta - 1)$ | 10 | 18.7, still going up | 61.1, still going up |
+| $-c \, \partial\theta/\partial n = Bi(\theta - 1)$ | 10 | 12.2, still going up | 70.9 |
+| same | 100 | 23.4, coming down | 34.6, coming down |
+
+With the first form $k$ only ever went up. The reason is in the formula: a very big $c$ makes $Bi/c$ tiny, the whole gas condition nearly vanishes, and the training can make that part of the loss small by pushing $k$ up without learning anything. With $c$ on the left that way out is closed. A data weight of 10 was too weak to hold $k$ (from 22.8 it still ran to 70.9 while the fit to the readings got worse), so I went to 100.
+
+**The long runs, 30000 steps, data weight 100.**
+
+| start | after 2000 steps | 5000 | 10000 | 20000 | end | misfit at the sensors (K) |
+|---|---|---|---|---|---|---|
+| 5.7 | 16.5 | 25.6 | 22.7 | 16.7 | 14.78 | 8.5 |
+| 22.8 | 47.0 | 43.7 | 33.1 | 21.7 | 17.75 | 13.5 |
+
+![k during the training](figures/blade_pinn_k.png)
+
+The readings were made with $k = 11.4$ and the grid solver found 11.50. **The PINN did not find it.** It ends on 14.8 or 17.8 depending on where it started, 30% and 56% too high.
+
+What I learned:
+
+- In the first few thousand steps $k$ runs away (up to 26 from the low start, up to 49 from the high one). At that point the network does not obey the heat equation yet, so $k$ is being fitted to a function that is not a temperature field. After that it comes back down, slowly, as the network gets better.
+- Both runs move towards each other and towards the right value, they are just not there after 30000 steps. Just before the learning rate cut the low start was still dropping by about 0.25 W/m K every 1000 steps. The cut for the last tenth of the steps, which helped the forward training, froze $k$ while it was still moving.
+- The run that fits the readings better is also nearer to the true $k$ (8.5 K and 14.78 against 13.5 K and 17.75). Neither gets down to the 4.8 K of the noise that the grid solver reached. So the misfit is again a useful warning: it says the answer is not ready.
+- The network's own error is the limit. It is 8 to 14 K at the sensors, and a quarter change in $k$ moves the thick sensors by only 15 to 20 K. The grid solver is within 1 K there, which is why it could pin $k$ to 1%.
+- Cost: the two long runs took about 17 minutes side by side. The grid solver took 2 minutes for a better answer.
+
+So for this blade the grid solver is the tool I would trust for $k$ today, and the PINN answer is not usable yet. Things to try next: keep $k$ fixed for the first few thousand steps so it cannot run away before the network knows the physics, do not cut the learning rate of $k$, train longer, and do the same with DeepXDE to see if it behaves the same way.

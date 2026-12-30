@@ -28,15 +28,17 @@ def with_grad(*columns):
     return [c.clone().requires_grad_(True) for c in columns]
 
 
-def heat_residual_3d(f, x, y, z, t):
-    # r = d(theta)/dt - (d2/dx2 + d2/dy2 + d2/dz2) theta
+def heat_residual_3d(f, x, y, z, t, c=1.0):
+    # r = d(theta)/dt - c * (d2/dx2 + d2/dy2 + d2/dz2) theta
     # f is anything that takes (x, y, z, t) and gives theta
+    # c = 1 is the conductivity of the notes, c = 2 a blade that conducts
+    # twice as well (used when the conductivity is looked for, train_blade_k.py)
     x, y, z, t = with_grad(x, y, z, t)
     theta = f(x, y, z, t)
     curve = 0
     for v in [x, y, z]:
         curve = curve + slope(slope(theta, v), v)
-    return slope(theta, t) - curve
+    return slope(theta, t) - c * curve
 
 
 def normal_slope(f, x, y, z, t, normals):

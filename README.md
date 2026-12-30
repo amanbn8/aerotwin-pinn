@@ -50,6 +50,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Grid solution and the difference from the network shown on the blade in the 3D viewer
 - [x] Sensor readings for the inverse problem made with the grid solver, and a check of which sensors react to the conductivity
 - [x] Conductivity found back from the saved sensor readings with the grid solver, with a range for how sure it is
+- [x] First try at letting the PINN find the conductivity (k trained together with the network, data loss on the sensor readings). It does not reach the right value yet
 
 ## Repository layout
 
@@ -88,6 +89,7 @@ python export_blade_temps.py  # saves the temperatures at the viewer's mesh poin
 python export_blade_reference.py  # saves the grid solution and the difference at the same mesh points (about a minute)
 python blade_sensors.py  # makes sensor readings for five conductivities and saves the noisy ones for the inverse problem (about 40 seconds)
 python find_conductivity.py  # finds the conductivity back from the saved readings and how sure the answer is (about 2 minutes)
+python train_blade_k.py  # trains the PINN with the conductivity as one more unknown, from two starting values (about 20 minutes)
 pytest                # runs the tests
 ```
 
@@ -334,6 +336,19 @@ The sensors in the thick part react three to four times more than the noise. The
 | thin edges only (5 and 6) | 11.39 | 10.41 to 12.54 |
 
 The readings were made with $k = 11.4$, so the answer is 0.9% off and the true value is inside the range. The difference left between the solver and the readings is 4.8 K, which is just the noise. The two thin sensors add nothing, as the check before said. Two things can cost more than the noise: a sensor near the root that is half a millimetre from where I think it is (that sensor alone then says 10.8 or 12.2), and a grid that is too coarse (110 layers gives 11.75). In both cases the leftover difference goes up, which is how I would notice. Details in the [maths notes](docs/01-mathematical-model.md#getting-the-conductivity-back-from-the-readings).
+
+### Letting the PINN find the conductivity
+
+`train_blade_k.py` makes $k$ one more number the training can change and adds a fifth loss part, the data loss: how far the network is from the saved sensor readings. I started $k$ at 5.7 and at 22.8 W/m K to see if both runs end in the same place.
+
+![k during the training](docs/figures/blade_pinn_k.png)
+
+| start | k after 30000 steps | misfit at the sensors |
+|---|---|---|
+| 5.7 | 14.78 | 8.5 K |
+| 22.8 | 17.75 | 13.5 K |
+
+The right value is 11.4 and the grid solver found 11.50, so the PINN does not get there yet. In the first few thousand steps $k$ runs away, because the network does not obey the heat equation yet, and then it comes back too slowly. Both runs head towards each other and the one that fits the readings better is the closer one. One thing I had to fix on the way: with the gas side written as $(Bi/c)(\theta - 1)$ a very big $k$ makes that condition vanish and the training just pushed $k$ up. Details and what I will try next are in the [maths notes](docs/01-mathematical-model.md#letting-the-pinn-find-the-conductivity).
 
 ## Author
 
