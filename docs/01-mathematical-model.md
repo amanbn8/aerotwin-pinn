@@ -794,3 +794,37 @@ What I learned:
 - Cost: the two long runs took about 17 minutes side by side. The grid solver took 2 minutes for a better answer.
 
 So for this blade the grid solver is the tool I would trust for $k$ today, and the PINN answer is not usable yet. Things to try next: keep $k$ fixed for the first few thousand steps so it cannot run away before the network knows the physics, do not cut the learning rate of $k$, train longer, and do the same with DeepXDE to see if it behaves the same way.
+
+## Holding k at first
+
+Second try, `train_blade_k_hold.py`. The first try had two problems: the two runs ended on different values, and both were too high. I thought both came from $k$ running away in the first few thousand steps. So two changes:
+
+1. $k$ is held at its starting value for the first 3000 steps. The network gets time to learn the heat equation before $k$ may move.
+2. $k$ gets its own learning rate (0.01, ten times the network's), and it is not cut for the last tenth of the steps.
+
+Everything else is the same: 30000 steps, data weight 100, starts at 5.7 and 22.8.
+
+| step | k from 5.7 | k from 22.8 | apart | apart in the first try |
+|---|---|---|---|---|
+| 5000 | 25.17 | 27.23 | 2.06 | 18.07 |
+| 10000 | 21.48 | 22.10 | 0.62 | 10.42 |
+| 15000 | 18.59 | 18.88 | 0.28 | 7.14 |
+| 20000 | 16.43 | 16.63 | 0.20 | 5.02 |
+| 30000 | 14.47 | 14.87 | 0.41 | 2.97 |
+
+![k with the hold](figures/blade_pinn_k_hold.png)
+
+**The first problem is fixed.** From step 10000 on the two runs are within 0.2 to 0.6 W/m K of each other, where they were 3 to 10 apart before. Where $k$ starts no longer decides the answer.
+
+**The second problem is not.** Both end on about 14.5 to 14.9, still 27 to 30% above 11.4. And holding $k$ did not stop the jump: as soon as $k$ is let go it goes straight up to 26 to 28 and then comes down slowly, the same way as before.
+
+What I learned:
+
+- $k$ does not run away because it moves too early. It goes to whatever value suits the network at that moment, and a network that is still rough wants a $k$ that is too high. My guess at why: a rough network gives a temperature field that is too smooth, and a blade that conducts better also has a smoother field.
+- How fast $k$ is allowed to move does not matter. In two shorter test runs (12000 steps) a learning rate of 0.01 ended on 20.5 and 20.9, and 0.003 on 20.9 and 21.6. So $k$ is not waiting for its own steps, it is waiting for the network.
+- The right panel of the figure shows this best: $k$ against the misfit at the sensors. As the network fits the readings better, $k$ comes down along a nearly straight line, about 0.55 to 0.59 W/m K for every kelvin of misfit, the same for both runs.
+- That line points at the grid solver's answer. Followed down to the 4.77 K of misfit the grid solver reached, it gives $k$ = 11.29 and 11.37. This is a trend drawn past the end of my data (the runs stop at about 10 K before the cut), not a result. But it says the PINN is on its way to the right $k$ and is only short of accuracy, not stuck on a wrong one.
+- After the network's learning rate is cut the misfit drops from about 10 K to 8 to 9 K while $k$ hardly moves (the flat bit at the left end of the lines). The cut makes the loss less jumpy, it does not make the network much better.
+- Misfit at the end: 8.1 K and 8.9 K. The sensors in the thin edges are fitted best (5 to 7 K), the one near the root worst (10 to 12 K), which is also where the forward PINN was worst.
+
+So after two tries: the PINN can be made to give one answer whatever the start, but with this network size and 30000 steps the answer is 14.5 to 14.9, and the grid solver's 11.50 stays the one to trust. To get the PINN there the network has to get more accurate, not the search for $k$ smarter: more steps, a bigger network, or more points near the root.

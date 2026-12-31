@@ -51,6 +51,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Sensor readings for the inverse problem made with the grid solver, and a check of which sensors react to the conductivity
 - [x] Conductivity found back from the saved sensor readings with the grid solver, with a range for how sure it is
 - [x] First try at letting the PINN find the conductivity (k trained together with the network, data loss on the sensor readings). It does not reach the right value yet
+- [x] Second try with k held for the first 3000 steps: both starts now end on the same value (about 14.5 to 14.9), still above the right one
 
 ## Repository layout
 
@@ -90,6 +91,7 @@ python export_blade_reference.py  # saves the grid solution and the difference a
 python blade_sensors.py  # makes sensor readings for five conductivities and saves the noisy ones for the inverse problem (about 40 seconds)
 python find_conductivity.py  # finds the conductivity back from the saved readings and how sure the answer is (about 2 minutes)
 python train_blade_k.py  # trains the PINN with the conductivity as one more unknown, from two starting values (about 20 minutes)
+python train_blade_k_hold.py  # the same with the conductivity held at first, compared with the run before (about 20 minutes)
 pytest                # runs the tests
 ```
 
@@ -349,6 +351,19 @@ The readings were made with $k = 11.4$, so the answer is 0.9% off and the true v
 | 22.8 | 17.75 | 13.5 K |
 
 The right value is 11.4 and the grid solver found 11.50, so the PINN does not get there yet. In the first few thousand steps $k$ runs away, because the network does not obey the heat equation yet, and then it comes back too slowly. Both runs head towards each other and the one that fits the readings better is the closer one. One thing I had to fix on the way: with the gas side written as $(Bi/c)(\theta - 1)$ a very big $k$ makes that condition vanish and the training just pushed $k$ up. Details and what I will try next are in the [maths notes](docs/01-mathematical-model.md#letting-the-pinn-find-the-conductivity).
+
+### Holding the conductivity at first
+
+In `train_blade_k_hold.py` $k$ is held for the first 3000 steps, so the network can learn the heat equation first, and then it gets its own learning rate that is not cut at the end.
+
+![k with the hold](docs/figures/blade_pinn_k_hold.png)
+
+| start | k after 30000 steps, first try | with k held at first |
+|---|---|---|
+| 5.7 | 14.78 | 14.47 |
+| 22.8 | 17.75 | 14.87 |
+
+Now both runs end on nearly the same value, so the start no longer decides the answer. It is still too high (the right value is 11.4). The right panel shows why: $k$ comes down in a straight line as the network fits the readings better, and that line, followed down to the misfit the grid solver reached, gives about 11.3 to 11.4. So the PINN is heading for the right value and is only short of accuracy. That last number is a trend drawn past my data, not a result. Details in the [maths notes](docs/01-mathematical-model.md#holding-k-at-first).
 
 ## Author
 

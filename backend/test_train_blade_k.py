@@ -111,6 +111,24 @@ def test_short_training_run():
     assert other > 12
 
 
+def test_k_is_left_alone_while_it_is_held():
+    net, k, history = train_k(5.7, steps=20, print_every=0, data=DATA, hold=20)
+    assert abs(k - 5.7) < 1e-5
+    assert np.abs(history[:, 5] - 5.7).max() < 1e-5
+    # held for the first 10 steps only: k starts to move at step 10, which
+    # shows in the history one step later
+    net, k, history = train_k(5.7, steps=20, print_every=0, data=DATA, hold=10)
+    assert np.abs(history[:11, 5] - 5.7).max() < 1e-5
+    assert abs(history[11, 5] - 5.7) > 1e-4
+    assert abs(k - 5.7) > 1e-3
+
+
+def test_k_moves_further_with_its_own_bigger_learning_rate():
+    slow = train_k(5.7, steps=20, print_every=0, data=DATA)[1]
+    fast = train_k(5.7, steps=20, print_every=0, data=DATA, k_lr=1e-2)[1]
+    assert abs(math.log(fast / 5.7)) > 3 * abs(math.log(slow / 5.7))
+
+
 def test_misfit_of_an_untrained_network_is_large():
     torch.manual_seed(0)
     net = HeatNet(in_dim=4, hidden=48, n_layers=4)

@@ -75,15 +75,20 @@ def k_loss(f, data, c):
     return pde, gas, root, start, fit
 
 
-def train_k(k_start, steps=STEPS, lr=1e-3, seed=0, print_every=1000, data=None, data_weight=DATA_WEIGHT):
+def train_k(k_start, steps=STEPS, lr=1e-3, seed=0, print_every=1000, data=None, data_weight=DATA_WEIGHT,
+            hold=0, k_lr=None):
     # like train() in train_blade.py with k as one more thing to learn.
     # Gives the network, the k it ended on, and for every step the five
     # loss parts and k.
+    # hold: for this many steps at the beginning k is not changed
+    # k_lr: learning rate of k. None = the same as the network and cut with
+    #       it for the last tenth. A number = k keeps that rate to the end.
     torch.manual_seed(seed)
     net = HeatNet(in_dim=4, hidden=48, n_layers=4)
     f = make_function(net)
     log_c = torch.tensor(float(np.log(k_start / K_TRUE)), requires_grad=True)
-    opt = torch.optim.Adam(list(net.parameters()) + [log_c], lr=lr)
+    opt = torch.optim.Adam([{"params": net.parameters()},
+                            {"params": [log_c], "lr": lr if k_lr is None else k_lr}], lr=lr)
     if data is None:
         data = training_points()
         data["sensors"] = sensor_data()
@@ -91,13 +96,17 @@ def train_k(k_start, steps=STEPS, lr=1e-3, seed=0, print_every=1000, data=None, 
     history = []
     for step in range(steps):
         if step == int(0.9 * steps):
-            for group in opt.param_groups:
-                group["lr"] = lr / 10
+            opt.param_groups[0]["lr"] = lr / 10
+            if k_lr is None:
+                opt.param_groups[1]["lr"] = lr / 10
         opt.zero_grad()
         c = torch.exp(log_c)
         parts = k_loss(f, data, c)
         loss = sum(w * p for w, p in zip(WEIGHTS, parts[:4])) + data_weight * parts[4]
         loss.backward()
+        if step < hold:
+            # no gradient, so the optimiser leaves k alone
+            log_c.grad = None
         opt.step()
         history.append([p.item() for p in parts] + [K_TRUE * c.item()])
         if print_every and step % print_every == 0:
