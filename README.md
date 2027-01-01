@@ -52,6 +52,7 @@ A PINN fixes this by putting the governing equation inside the loss function. Th
 - [x] Conductivity found back from the saved sensor readings with the grid solver, with a range for how sure it is
 - [x] First try at letting the PINN find the conductivity (k trained together with the network, data loss on the sensor readings). It does not reach the right value yet
 - [x] Second try with k held for the first 3000 steps: both starts now end on the same value (about 14.5 to 14.9), still above the right one
+- [x] Third try with twice as many steps (60000): k comes down to 13.2 to 13.4, slower and slower, still 16% above the right value
 
 ## Repository layout
 
@@ -92,6 +93,7 @@ python blade_sensors.py  # makes sensor readings for five conductivities and sav
 python find_conductivity.py  # finds the conductivity back from the saved readings and how sure the answer is (about 2 minutes)
 python train_blade_k.py  # trains the PINN with the conductivity as one more unknown, from two starting values (about 20 minutes)
 python train_blade_k_hold.py  # the same with the conductivity held at first, compared with the run before (about 20 minutes)
+python train_blade_k_longer.py  # carries on from those networks for another 30000 steps (about 30 minutes, needs the run above first)
 pytest                # runs the tests
 ```
 
@@ -364,6 +366,19 @@ In `train_blade_k_hold.py` $k$ is held for the first 3000 steps, so the network 
 | 22.8 | 17.75 | 14.87 |
 
 Now both runs end on nearly the same value, so the start no longer decides the answer. It is still too high (the right value is 11.4). The right panel shows why: $k$ comes down in a straight line as the network fits the readings better, and that line, followed down to the misfit the grid solver reached, gives about 11.3 to 11.4. So the PINN is heading for the right value and is only short of accuracy. That last number is a trend drawn past my data, not a result. Details in the [maths notes](docs/01-mathematical-model.md#holding-k-at-first).
+
+### Training for twice as long
+
+`train_blade_k_longer.py` takes the two networks from the run above and trains them for another 30000 steps, to see if $k$ keeps coming down along that line.
+
+![k with 60000 steps](docs/figures/blade_pinn_k_longer.png)
+
+| start | k after 30000 steps | k after 60000 steps | misfit at the sensors |
+|---|---|---|---|
+| 5.7 | 14.47 | 13.24 | 8.1 K to 5.8 K |
+| 22.8 | 14.87 | 13.39 | 8.9 K to 6.2 K |
+
+It comes down, but slower and slower, and not along the line: for the misfit the runs reached, the line gives 12.5 to 12.9 and the runs are on 13.3 to 13.5. So the trend from the section above was too hopeful. The misfit is now close to the 5 K of noise in the readings, where it cannot fall much further, while $k$ is still 16% too high. More steps alone are not worth it (45 minutes in all against 2 minutes for the grid solver). Details in the [maths notes](docs/01-mathematical-model.md#training-for-twice-as-long).
 
 ## Author
 

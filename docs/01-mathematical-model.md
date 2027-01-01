@@ -828,3 +828,30 @@ What I learned:
 - Misfit at the end: 8.1 K and 8.9 K. The sensors in the thin edges are fitted best (5 to 7 K), the one near the root worst (10 to 12 K), which is also where the forward PINN was worst.
 
 So after two tries: the PINN can be made to give one answer whatever the start, but with this network size and 30000 steps the answer is 14.5 to 14.9, and the grid solver's 11.50 stays the one to trust. To get the PINN there the network has to get more accurate, not the search for $k$ smarter: more steps, a bigger network, or more points near the root.
+
+## Training for twice as long
+
+Third try, `train_blade_k_longer.py`. The simplest way to make the network more accurate is to train it longer. So I took the two networks from the run with the hold and trained them for another 30000 steps, 60000 in all. The question was if $k$ keeps coming down along the straight line from the last section, which pointed at about 11.3.
+
+The saved files only hold the network and not the state of the optimiser, so the optimiser starts new. The loss jumps for the first steps after the restart and is back where it was within about 200 steps.
+
+| start | steps | k found | misfit at the sensors (K) |
+|---|---|---|---|
+| 5.7 | 30000 | 14.47 | 8.1 |
+| 5.7 | 60000 | 13.24 | 5.8 |
+| 22.8 | 30000 | 14.87 | 8.9 |
+| 22.8 | 60000 | 13.39 | 6.2 |
+
+![k with 60000 steps](figures/blade_pinn_k_longer.png)
+
+$k$ did come down, and the two runs are now 0.15 apart. But it is still 16 to 17% above 11.4, and it did not follow the line.
+
+What I learned:
+
+- **The line from the last section was too hopeful.** Just before the last learning rate cut the misfit was 7.0 K and 7.4 K. For that the line gives $k$ = 12.5 and 12.9. The runs were on 13.3 and 13.5. In the right panel the new part of the curves bends away above the dotted line. I wrote last time that the line was a trend past my data and not a result, and it did not hold.
+- **$k$ comes down slower and slower.** Between steps 20000 and 27000 it dropped by about 0.2 W/m K every 1000 steps. Between 35000 and 45000 by 0.05 to 0.07, and between 45000 and 57000 by 0.03 to 0.05. At the last rate the way from 13.3 to 11.4 would take another 40000 to 60000 steps, and the rate is still falling.
+- **The misfit has a floor.** The readings have 5 K of noise in them, so the misfit cannot go below about 4.8 K however good the network is (that is what the grid solver reached). At 5.8 K the network is already close to that floor while $k$ is still far off. So near the floor the misfit says little about how wrong $k$ is. My guess is that this is why the straight line stopped working: taking the noise out (5.8 K of misfit with 4.8 K of noise leaves about 3.3 K of real error, before it was 6.5 K), the network's own error has halved but the error in $k$ went down only from 3.1 to 1.8.
+- The network itself did get better. The thick sensors went from 8 to 12 K down to 6 to 8 K and the thin ones are at 4 to 5 K, which is the noise.
+- Cost: the 30000 extra steps took 26 minutes for the two runs side by side. Together with the first 30000 that is about 45 minutes for an answer that is 16% off. The grid solver needed 2 minutes for one that is 1% off.
+
+So more steps help, but not enough to be worth it. After three tries the PINN gives 13.2 to 13.4 for a $k$ of 11.4. The next thing to try is a bigger network (more layers and units), to see if that fits the blade better at the same number of steps.

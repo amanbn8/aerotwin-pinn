@@ -76,15 +76,17 @@ def k_loss(f, data, c):
 
 
 def train_k(k_start, steps=STEPS, lr=1e-3, seed=0, print_every=1000, data=None, data_weight=DATA_WEIGHT,
-            hold=0, k_lr=None):
+            hold=0, k_lr=None, net=None):
     # like train() in train_blade.py with k as one more thing to learn.
     # Gives the network, the k it ended on, and for every step the five
     # loss parts and k.
     # hold: for this many steps at the beginning k is not changed
     # k_lr: learning rate of k. None = the same as the network and cut with
     #       it for the last tenth. A number = k keeps that rate to the end.
+    # net: a network that was trained before, to carry on from it
     torch.manual_seed(seed)
-    net = HeatNet(in_dim=4, hidden=48, n_layers=4)
+    if net is None:
+        net = HeatNet(in_dim=4, hidden=48, n_layers=4)
     f = make_function(net)
     log_c = torch.tensor(float(np.log(k_start / K_TRUE)), requires_grad=True)
     opt = torch.optim.Adam([{"params": net.parameters()},
